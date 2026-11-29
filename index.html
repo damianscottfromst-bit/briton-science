@@ -160,10 +160,19 @@ async function usageAllowed(){
   }catch(e){ console.warn('quota', e); }
   return true;
 }
-// Compte une génération réussie (compteur côté Supabase)
+// Compte une génération réussie (compteur côté Supabase).
+// Les tests de l'administrateur sont aussi comptés : les statistiques les affichent à part.
+// supabase.rpc ne lève pas d'exception en cas d'échec : on lit « error » et on réessaie une fois.
 async function countUsage(){
-  if(window.CURRENT_ROLE==='admin' || !supa || !window.CURRENT_PROFILE) return;
-  try{ await supa.rpc('increment_usage'); }catch(e){ console.warn('compteur', e); }
+  if(!supa || !window.CURRENT_PROFILE) return;
+  for(let essai=0;essai<2;essai++){
+    try{
+      const {error}=await supa.rpc('increment_usage');
+      if(!error) return;
+      console.warn('compteur', error.message||error);
+    }catch(e){ console.warn('compteur', e); }
+    await new Promise(r=>setTimeout(r,1500));
+  }
 }
 function showQuotaReached(limit, paid){
   let ov=document.getElementById('quota-overlay');
@@ -2744,7 +2753,7 @@ async function loadStats(){
   }catch(e){
     const m=String((e&&e.message)||e||'');
     S.statsError=/ACCES_REFUSE/.test(m)?'Réservé à l\'administrateur.'
-      :/admin_stats|schema cache|does not exist|Could not find/i.test(m)?'Installez d\'abord la requête SQL « requete-3-statistiques.sql » dans Supabase (SQL Editor > New query > Run).'
+      :/admin_stats|schema cache|does not exist|Could not find/i.test(m)?'Installez d\'abord la requête SQL « requete-5-statistiques.sql » dans Supabase (SQL Editor > New query > Run).'
       :'Erreur : '+m.slice(0,160);
   }
   S.statsLoading=false;
@@ -2773,26 +2782,30 @@ function buildStats(){
   h+=`<div class="app-label" style="margin-bottom:9px;">Aujourd'hui</div>
 <div class="stat-cards">
 ${card('🆕',n(a.inscrits),'Inscriptions','#2EC4B6')}
-${card('⚡',n(a.generations),'Générations','#FFD700')}
-${card('👤',n(a.actifs),'Utilisateurs actifs','#6C63FF')}
-${card('📅',n(tt.inscrits_7j),'Inscriptions (7 jours)','#F4A261')}
+${card('⚡',n(a.generations),'Générations des inscrits','#FFD700')}
+${card('🤖',n(a.appels_ia),'Requêtes à l\'IA (inscrits)','#E76F51')}
+${card('👤',n(a.actifs),'Inscrits actifs','#6C63FF')}
 </div>
+${st.version>=2?`<div style="font-size:11px;color:#9aa;margin:-4px 0 14px;">🧪 Vos propres tests (administrateur) aujourd'hui : <b style="color:#fff;">${n(a.generations_admin)}</b> génération(s) — non comptés ci-dessus.</div>`
+:`<div class="tip-box" style="background:rgba(255,215,0,0.07);border:1px solid rgba(255,215,0,0.3);color:#f3d77a;">⚠️ Pour voir les requêtes à l'IA et vos tests à part, exécutez « requete-5-statistiques.sql » dans Supabase (SQL Editor > New query > Run).</div>`}
 <div class="app-label" style="margin-bottom:9px;">Depuis le début</div>
 <div class="stat-cards">
 ${card('👥',n(tt.comptes),'Comptes créés','#6C63FF')}
 ${card('✉️',n(tt.confirmes)+' <span style="font-size:12px;color:#888;">('+pct(tt.confirmes,tt.comptes)+')</span>','E-mails confirmés','#2EC4B6')}
 ${card('🚀',n(tt.ont_genere)+' <span style="font-size:12px;color:#888;">('+pct(tt.ont_genere,tt.comptes)+')</span>','Ont généré au moins 1 fois','#FFD700')}
+${card('📅',n(tt.inscrits_7j),'Inscriptions (7 jours)','#F4A261')}
 ${card('⚡',n(tt.generations_7j),'Générations (7 jours)','#F4A261')}
+${card('🤖',n(tt.appels_ia_7j),'Requêtes à l\'IA (7 jours)','#E76F51')}
 ${card('🎁',n(tt.essais_en_cours),'Essais gratuits en cours','#E9C46A')}
 ${card('⭐',n(tt.abonnes_actifs),'Abonnés actifs','#2EC4B6')}
 </div>`;
   const jours=st.par_jour||[];
-  const maxI=Math.max(1,...jours.map(j=>n(j.inscriptions))), maxG=Math.max(1,...jours.map(j=>n(j.generations)));
+  const maxI=Math.max(1,...jours.map(j=>n(j.inscriptions))), maxG=Math.max(1,...jours.map(j=>n(j.generations))), maxA=Math.max(1,...jours.map(j=>n(j.appels_ia)));
   const bar=(v,max,col)=>`<div style="display:flex;align-items:center;gap:6px;"><div style="flex:1;height:8px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;"><div style="height:100%;width:${Math.round(100*n(v)/max)}%;background:${col};border-radius:4px;"></div></div><span style="min-width:22px;text-align:right;color:#ddd;">${n(v)}</span></div>`;
   h+=`<div class="app-label" style="margin:6px 0 9px;">14 derniers jours</div>
 <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:11px;padding:12px 14px;margin-bottom:18px;font-size:11px;">
-<div style="display:grid;grid-template-columns:44px 1fr 1fr;gap:10px;color:#888;margin-bottom:8px;"><span>Jour</span><span>🆕 Inscriptions</span><span>⚡ Générations</span></div>
-${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid-template-columns:44px 1fr 1fr;gap:10px;align-items:center;margin-bottom:6px;"><span style="color:#aaa;">${d.slice(8,10)}/${d.slice(5,7)}</span>${bar(j.inscriptions,maxI,'#2EC4B6')}${bar(j.generations,maxG,'#FFD700')}</div>`;}).join('')}
+<div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr;gap:8px;color:#888;margin-bottom:8px;"><span>Jour</span><span>🆕 Inscriptions</span><span>⚡ Générations</span><span>🤖 Requêtes IA</span></div>
+${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr;gap:8px;align-items:center;margin-bottom:6px;"><span style="color:#aaa;">${d.slice(8,10)}/${d.slice(5,7)}</span>${bar(j.inscriptions,maxI,'#2EC4B6')}${bar(j.generations,maxG,'#FFD700')}${bar(j.appels_ia,maxA,'#E76F51')}</div>`;}).join('')}
 </div>`;
   const prof=st.profils||[];
   if(prof.length) h+=`<div class="app-label" style="margin-bottom:9px;">Profils des comptes</div>
@@ -2802,10 +2815,10 @@ ${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid
   h+=`<div class="app-label" style="margin-bottom:9px;">Derniers inscrits (${der.length})</div>
 <div style="overflow-x:auto;border:1px solid rgba(255,255,255,0.06);border-radius:11px;margin-bottom:16px;">
 <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:520px;">
-<thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;">Dernière connexion</th><th style="padding:8px;text-align:right;">⚡</th></tr></thead>
-<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div></td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td></tr>`).join('')}</tbody>
+<thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;">Dernière connexion</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
+<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div></td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
 </table></div>
-<div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations (cours, exercices, corrigés), comptées depuis l'installation du compteur. ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
+<div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
 </div>`;
   return h;
 }
