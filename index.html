@@ -1622,6 +1622,18 @@ return block;
 //   f'(x): | - | 0 | + |
 //   f(x): +∞ | ↘ | -3 | ↗ | +∞
 // Toutes les lignes sont affichées telles quelles, alignées colonne par colonne.
+// Lit la ligne des signes d'un tableau de variation.
+// Accepte « | - | 0 | + | » (0 sous la valeur où f' s'annule) comme « - | + ».
+// Renvoie un signe par intervalle + les numéros des bornes où un 0 est écrit (null si aucun 0 écrit).
+function lireSignes(cells){
+const signes=[];let zeros=null;
+(cells||[]).forEach(c=>{
+const t=(c||'').trim();if(!t)return;
+if(t==='0'){(zeros=zeros||new Set()).add(signes.length);return;}
+signes.push(t);
+});
+return {signes,zeros};
+}
 function renderVarTable(spec){
 try{
 const sym=s=>(s||'').trim()
@@ -1680,10 +1692,7 @@ svg+='<line x1="'+colX(i)+'" y1="'+rowH+'" x2="'+colX(i)+'" y2="'+H+'" stroke="#
 // Ligne de signe : on attend (n-1) signes pour les intervalles, avec éventuels 0 aux bornes
 if(signRow){
 // signRow peut contenir des entrées vides en début/fin -> on extrait les signes non vides
-let signs=signRow.slice();
-// retirer vides de bordure
-while(signs.length&&signs[0]==='')signs.shift();
-while(signs.length&&signs[signs.length-1]==='')signs.pop();
+const lu=lireSignes(signRow),signs=lu.signes;
 // placer un signe au milieu de chaque intervalle
 for(let i=0;i<n-1;i++){
 const sg=signs[i]!==undefined?signs[i]:'';
@@ -1692,9 +1701,9 @@ const disp=sg.replace(/^\+$/,'+').replace(/^-$/,'−');
 svg+='<text x="'+xMid+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+(fs+2)+'" font-weight="bold">'+disp+'</text>';
 }
 // marquer les zéros aux bornes intérieures où la dérivée s'annule (heuristique : changement de signe)
-for(let i=1;i<n-1;i++){
+for(let i=0;i<n;i++){
 const a=signs[i-1]||'',b=signs[i]||'';
-if((a.includes('+')&&b.includes('-'))||(a.includes('-')&&b.includes('+'))){
+if(lu.zeros?lu.zeros.has(i):(i>0&&i<n-1&&((a.includes('+')&&/[-−]/.test(b))||(/[-−]/.test(a)&&b.includes('+'))))){
 svg+='<text x="'+colX(i)+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="bold">0</text>';
 }
 }
@@ -1711,7 +1720,7 @@ else{values.push(t);}
 });
 // Si l'utilisateur n'a pas mis de flèches, déduire des signes
 if(dirs.length===0&&signRow){
-let signs=signRow.filter(s=>s!=='');
+const signs=lireSignes(signRow).signes;
 for(let i=0;i<values.length-1;i++){const sg=signs[i]||'';dirs.push(sg.includes('+')?'↗':'↘');}
 }
 // Positions : valeurs réparties aux bornes. On les aligne sur colX (positions des bornes x).
@@ -1784,7 +1793,7 @@ else{html+='<td style="'+bd+pad+'background:#f0e6c8;">&nbsp;</td>';}
 html+='</tr>';
 // Ligne signe f'(x) : signes dans les colonnes impaires (intervalles), 0 sous les bornes intérieures si présent
 if(signRow){
-let signs=signRow.filter(s=>s!=='');
+const lu=lireSignes(signRow),signs=lu.signes;
 html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+dlabel+'</td>';
 let si=0;
 for(let c=0;c<nCol;c++){
@@ -1792,7 +1801,8 @@ if(c%2===1){html+='<td style="'+bd+pad+'font-weight:bold;">'+(signs[si]!==undefi
 else{
 // borne : afficher 0 si la dérivée s'annule (changement de signe autour)
 const bi=c/2;let val='';
-if(bi>0&&bi<n-1){const a=signs[bi-1]||'',b=signs[bi]||'';if((/\+/.test(a)&&/[-−]/.test(b))||(/[-−]/.test(a)&&/\+/.test(b)))val='0';}
+if(lu.zeros){if(lu.zeros.has(bi))val='0';}
+else if(bi>0&&bi<n-1){const a=signs[bi-1]||'',b=signs[bi]||'';if((/\+/.test(a)&&/[-−]/.test(b))||(/[-−]/.test(a)&&/\+/.test(b)))val='0';}
 html+='<td style="'+bd+pad+'">'+(val||'&nbsp;')+'</td>';
 }
 }
@@ -1803,7 +1813,7 @@ if(varRow){
 let toks=varRow.filter(c=>c!=='');
 let values=[],dirs=[];
 toks.forEach(t=>{if(/^[↗↘↑↓]$/.test(t))dirs.push(t);else values.push(t);});
-if(dirs.length===0&&signRow){let signs=signRow.filter(s=>s!=='');for(let i=0;i<values.length-1;i++){const sg=signs[i]||'';dirs.push(/\+/.test(sg)?'↗':'↘');}}
+if(dirs.length===0&&signRow){const signs=lireSignes(signRow).signes;for(let i=0;i<values.length-1;i++){const sg=signs[i]||'';dirs.push(/\+/.test(sg)?'↗':'↘');}}
 html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+flabel+'</td>';
 let vi=0,di=0;
 for(let c=0;c<nCol;c++){
