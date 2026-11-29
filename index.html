@@ -455,6 +455,9 @@ devtoolsOpen = false;
       <input id="reg-pass" type="password" placeholder="Votre mot de passe" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;margin-bottom:14px;">
       <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Nom complet</label>
       <input id="reg-name" type="text" placeholder="Nom et prénom" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
+      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin:14px 0 6px;">Numéro WhatsApp <span style="color:#777;letter-spacing:1px;">(facultatif)</span></label>
+      <input id="reg-whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
+      <div style="font-size:11px;color:#8a8aa6;margin-top:5px;line-height:1.4;">Pour t'aider à bien démarrer. Hors Côte d'Ivoire : commence par l'indicatif (+33…).</div>
       <button onclick="regGo(2)" style="width:100%;padding:14px;border:none;border-radius:10px;margin-top:22px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:'Cinzel',serif;font-weight:700;font-size:13px;letter-spacing:1.5px;cursor:pointer;text-transform:uppercase;">Continuer →</button>
       <div style="text-align:center;margin-top:16px;font-size:12px;color:#888;">Déjà inscrit ? <span onclick="backToLogin()" style="color:#FFD700;cursor:pointer;font-weight:700;">Se connecter</span></div>
     </div>
@@ -2764,6 +2767,15 @@ function statsRoleLabel(r,n){
   const niv={primaire:'primaire',college:'collège',lycee:'lycée',superieur:'supérieur'};
   return (roles[r]||r||'?')+(n?' · '+(niv[n]||n):'');
 }
+// Lien WhatsApp vers un inscrit, avec un message de bienvenue prérempli
+function lienWhatsAppInscrit(u){
+  const num=String(u.whatsapp||'').replace(/\D/g,'');
+  const nom=String(u.nom||'').trim();
+  const msg='Bonjour'+(nom?' '+nom:'')+', merci de t\'être inscrit sur Briton Science ! Ton essai gratuit est actif. '
+    +'Pour commencer : choisis ta classe, la matière, écris le chapitre que tu révises (ex. : Les suites numériques) et touche « Générer un cours ». '
+    +'Une question ? Réponds-moi ici 🙂';
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
+}
 function buildStats(){
   if(window.CURRENT_ROLE!=='admin') return '<div style="padding:30px;text-align:center;color:#888;">Réservé à l\'administrateur.</div>';
   if(!S.stats&&!S.statsLoading&&!S.statsError){ S.statsLoading=true; setTimeout(loadStats,0); }
@@ -2816,7 +2828,7 @@ ${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid
 <div style="overflow-x:auto;border:1px solid rgba(255,255,255,0.06);border-radius:11px;margin-bottom:16px;">
 <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:520px;">
 <thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;">Dernière connexion</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
-<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div></td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
+<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:''}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
 </table></div>
 <div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
 </div>`;
@@ -3387,11 +3399,11 @@ async function doLogin(){
         id_photo_path: idPhotoUrl,
         teacher_verified: false,
         teacher_level: meta.teacher_level||null,
+        whatsapp: meta.whatsapp||null,
         temp_access_expires_at: (prof && prof.temp_access_expires_at) ? prof.temp_access_expires_at : null,
         updated_at: new Date().toISOString()
       };
-      let {error:pErr} = await supa.from('profiles').upsert(pdata, {onConflict:'id'});
-      if(pErr && /teacher_level/i.test(pErr.message||'')){ delete pdata.teacher_level; await supa.from('profiles').upsert(pdata, {onConflict:'id'}); }
+      await upsertProfilSur(pdata);
       const r = await supa.from('profiles').select('*').eq('id', uid).maybeSingle();
       prof = r.data;
     }
@@ -3611,6 +3623,31 @@ function regOnAge(){
   cb.style.display='block';
 }
 
+// Numéro WhatsApp (facultatif) : renvoie '' si vide, le numéro au format +225XXXXXXXXXX, ou null s'il est invalide
+function normaliserWhatsApp(v){
+  const brut=String(v||'').trim();
+  if(!brut) return '';
+  let d=brut.replace(/[^\d+]/g,'');
+  if(d.startsWith('00')) d='+'+d.slice(2);
+  if(d.startsWith('+')){ d='+'+d.slice(1).replace(/\D/g,''); }
+  else if(d.length===10){ d='+225'+d; }                         // numéro ivoirien à 10 chiffres
+  else if(d.length===13 && d.startsWith('225')){ d='+'+d; }
+  else return null;
+  const n=d.length-1;
+  return (n>=8 && n<=15) ? d : null;
+}
+// Enregistre le profil ; si une colonne récente n'existe pas encore dans Supabase, on réessaie sans elle
+async function upsertProfilSur(data){
+  let res=await supa.from('profiles').upsert(data,{onConflict:'id'});
+  for(let i=0;i<2 && res.error;i++){
+    const m=String(res.error.message||'');
+    const col=['whatsapp','teacher_level'].find(c=>m.includes(c) && c in data);
+    if(!col) break;
+    delete data[col];
+    res=await supa.from('profiles').upsert(data,{onConflict:'id'});
+  }
+  return res;
+}
 async function doRegister(){
   const email=(document.getElementById('reg-email')?.value||'').trim().toLowerCase();
   const pass=document.getElementById('reg-pass')?.value||'';
@@ -3620,6 +3657,8 @@ async function doRegister(){
   // Validations
   if(!email||!pass||!name){ showErr('Veuillez remplir email, mot de passe et nom à l\'étape 1.'); return; }
   if(pass.length<6){ showErr('Le mot de passe doit faire au moins 6 caractères.'); return; }
+  const whatsapp=normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value);
+  if(whatsapp===null){ showErr('Numéro WhatsApp incorrect (étape 1) : écris-le avec 10 chiffres, ex. 07 58 40 51 78, ou laisse la case vide.'); return; }
   let age=null, niveau=null, idType=null, idNum=null, role='student';
   if(regRole==='teacher'){
     role='teacher';
@@ -3650,7 +3689,8 @@ async function doRegister(){
     const metadata = {
       full_name:name, role:role, age:age, niveau:niveau,
       id_type:idType, id_number:idNum,
-      teacher_level: role==='teacher' ? regTeachLevel : null
+      teacher_level: role==='teacher' ? regTeachLevel : null,
+      whatsapp: whatsapp||null
     };
     // 1) Créer le compte Auth avec les métadonnées
     const {data, error} = await supa.auth.signUp({
@@ -3699,16 +3739,12 @@ async function doRegister(){
       id_photo_path: idPhotoUrl,
       teacher_verified: false,
       teacher_level: role==='teacher' ? regTeachLevel : null,
+      whatsapp: whatsapp||null,
       temp_access_expires_at: tempExpiry,
       updated_at:new Date().toISOString()
     };
     await new Promise(r=>setTimeout(r,600));
-    let {error:upErr} = await supa.from('profiles').upsert(profileData, {onConflict:'id'});
-    if(upErr && /teacher_level/i.test(upErr.message||'')){
-      delete profileData.teacher_level;
-      const r2 = await supa.from('profiles').upsert(profileData, {onConflict:'id'});
-      upErr = r2.error;
-    }
+    let {error:upErr} = await upsertProfilSur(profileData);
     if(upErr){ console.warn('Upsert profil:', upErr.message); }
     let {data:prof} = await supa.from('profiles').select('*').eq('id', uid).maybeSingle();
     // Filet de sécurité : si le profil n'a pas pu être lu, utiliser les données locales pour ne pas bloquer l'utilisateur
