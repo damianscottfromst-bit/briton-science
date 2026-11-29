@@ -6,6 +6,11 @@
 <title>Briton Science — EduAI Côte d'Ivoire</title>
 
 
+<!-- Préparer tôt les connexions aux serveurs utilisés (affichage plus rapide sur mobile) -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link rel="preconnect" href="https://cdn.jsdelivr.net"/>
+<link rel="preconnect" href="https://lkjijcjogbrzduihewjo.supabase.co" crossorigin/>
 <link rel="manifest" href="manifest.json"/>
 <meta name="theme-color" content="#FFD700"/>
 <meta name="mobile-web-app-capable" content="yes"/>
@@ -38,8 +43,8 @@ window.MathJax={
 };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
-<script src="https://www.geogebra.org/apps/deployggb.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- GeoGebra est chargé seulement quand une courbe doit s'afficher (voir chargerGeoGebra) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 <script>
 // ===== Configuration Supabase (base de données + authentification) =====
 const SUPABASE_URL = 'https://lkjijcjogbrzduihewjo.supabase.co';
@@ -1435,8 +1440,34 @@ if(m=ln.match(/^point\s*:\s*\(?\s*(-?[\d.]+)\s*[,;]\s*(-?[\d.]+)\s*\)?\s*(.*)$/i
 return {cmds:cmds,view:{xmin:xmin,xmax:xmax,ymin:ymin,ymax:ymax}};
 }
 // Crée les applets GeoGebra pour chaque conteneur présent dans la page
+// GeoGebra n'est téléchargé que lorsqu'une courbe est affichée (la page d'accueil s'ouvre plus vite)
+let _ggbPromesse=null;
+function chargerGeoGebra(){
+if(typeof GGBApplet!=='undefined')return Promise.resolve();
+if(!_ggbPromesse){
+_ggbPromesse=new Promise((ok,ko)=>{
+const s=document.createElement('script');
+s.src='https://www.geogebra.org/apps/deployggb.js';
+s.async=true;
+s.onload=()=>{typeof GGBApplet!=='undefined'?ok():ko(new Error('GGBApplet absent'));};
+s.onerror=()=>{_ggbPromesse=null;ko(new Error('GeoGebra indisponible'));};
+document.head.appendChild(s);
+});
+}
+return _ggbPromesse;
+}
+// Si GeoGebra ne se charge pas (réseau faible), on affiche à la place la courbe précise (SVG)
+function grapheSecours(){
+document.querySelectorAll('.ggb-holder:not([data-ggb-done])').forEach(h=>{
+const wrap=h.closest('.ggb-wrap');const pr=wrap&&wrap.querySelector('.ggb-print');
+if(pr&&pr.innerHTML){h.setAttribute('data-ggb-done','svg');h.style.minHeight='0';h.style.border='none';h.style.background='transparent';h.innerHTML=pr.innerHTML;}
+});
+}
 function renderGeoGebra(){
-if(typeof GGBApplet==='undefined')return; // script pas encore chargé
+if(typeof GGBApplet==='undefined'){
+if(document.querySelector('.ggb-holder:not([data-ggb-done])'))chargerGeoGebra().then(renderGeoGebra).catch(grapheSecours);
+return;
+}
 const holders=document.querySelectorAll('.ggb-holder:not([data-ggb-done])');
 holders.forEach(holder=>{
 const id=holder.id;
