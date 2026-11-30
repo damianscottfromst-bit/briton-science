@@ -862,6 +862,12 @@ async function essayerSansCompte(btn){
     if(!supa || !supa.auth || typeof supa.auth.signInAnonymously!=='function') throw new Error('indisponible');
     const {data}=await supa.auth.getSession();
     let session=data&&data.session;
+    // Session d'un ancien compte restée dans ce navigateur (compte supprimé, ou profil non chargé) :
+    // on la ferme sur cet appareil seulement, puis on démarre l'essai
+    if(session && session.user && session.user.is_anonymous!==true){
+      try{ await supa.auth.signOut({scope:'local'}); }catch(e){}
+      session=null;
+    }
     if(!session){
       const r=await supa.auth.signInAnonymously();
       if(r.error) throw r.error;
@@ -872,11 +878,21 @@ async function essayerSansCompte(btn){
   }catch(e){
     console.warn('essai sans compte', e);
     openRegister();   // essai sans compte indisponible : inscription classique
+    signalerEssaiIndisponible(e);
   }finally{
     if(btn){ btn.disabled=false; btn.innerHTML=texte; }
   }
 }
+// Si l'essai n'a pas pu démarrer : petite note dans le formulaire d'inscription (avec le motif, pour le dépannage)
+function signalerEssaiIndisponible(e){
+  const etape=document.getElementById('reg-step1'); if(!etape) return;
+  let note=document.getElementById('reg-essai-info');
+  if(!note){ note=document.createElement('div'); note.id='reg-essai-info'; note.style.cssText='font-size:12px;color:#ffcf7a;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.3);border-radius:9px;padding:9px 12px;margin-bottom:14px;line-height:1.5;'; etape.insertBefore(note, etape.firstChild); }
+  const motif=String((e&&(e.code||e.message))||'inconnu').slice(0,80);
+  note.innerHTML='ℹ️ L\'essai sans inscription n\'a pas pu démarrer. Tu peux créer ton compte : 3 jours gratuits.<br><span style="color:#8a8aa6;font-size:10.5px;">Motif : '+escHtml(motif)+'</span>';
+}
 function entrerModeInvite(){
+  const n=document.getElementById('reg-essai-info'); if(n) n.remove();
   window.CURRENT_ROLE='guest'; window.CURRENT_PROFILE=null; window.CURRENT_USER=null; window.CURRENT_NAME='';
   S.forceCycle=null; window.STUDENT_CYCLES=null; S.eduLevel='';
   fermerConnexion();
