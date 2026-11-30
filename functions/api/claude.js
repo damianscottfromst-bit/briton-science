@@ -3,6 +3,8 @@
 // Il répond à l'URL /api/claude. La clé API reste cachée dans les variables Cloudflare.
 // PROTECTION : seuls les comptes connectés (jeton Supabase valide) dont l'essai ou l'abonnement est actif
 // peuvent l'utiliser. Plafond d'appels par jour et par compte si la requête SQL n° 4 est installée.
+// ESSAI SANS INSCRIPTION : un visiteur sans compte (connexion anonyme Supabase) peut générer 1 cours.
+// Plafond par visiteur + plafond pour tous les visiteurs réunis par jour (requête SQL n° 7).
 // LONGUES RÉPONSES : si l'application le demande (stream: true), la réponse est envoyée au fil de l'eau,
 // ce qui évite les coupures de connexion pendant les longues corrections.
 
@@ -29,6 +31,11 @@ const PAID_DAILY_LIMIT = { base: 5, avance: 8, teacher: 15 };
 const APPELS_PAR_GENERATION = 6;
 const MARGE_APPELS = 10;
 
+// Essai sans inscription (visiteurs anonymes)
+const INVITE_APPELS_MAX = 4;          // par visiteur : 1 cours (1 à 2 appels) + une nouvelle tentative réseau
+const INVITE_APPELS_JOUR_MAX = 80;    // pour TOUS les visiteurs sans compte réunis, par jour (protège le crédit)
+const INVITE_MAX_TOKENS = 8000;
+
 function repondre(status, obj) {
   return new Response(JSON.stringify(obj), { status, headers: CORS });
 }
@@ -47,6 +54,8 @@ async function verifierUtilisateur(request, env) {
   if (!ru.ok) return { refus: repondre(503, { error: 'Service de connexion momentanément indisponible. Réessayez dans un instant.', code: 'AUTH_INDISPONIBLE' }) };
   const user = await ru.json().catch(() => null);
   if (!user || !user.id) return { refus: repondre(401, { error: '🔒 Votre session a expiré. Reconnectez-vous puis réessayez.', code: 'SESSION_EXPIREE' }) };
+  // Visiteur sans compte (essai sans inscription) : pas de profil à lire
+  if (user.is_anonymous === true) return { user, profil: null, invite: true, h, url };
   // Profil lu avec le jeton de l'utilisateur : il ne peut lire que le sien
   let profil = null;
   try {
@@ -82,6 +91,20 @@ async function compterAppel(ctx) {
   } catch (e) { return null; }
 }
 
+// 3 bis) Visiteur sans compte : compte son appel et renvoie { appels, total } (fonction SQL « compter_appel_invite »).
+// null = requête SQL n° 7 pas installée → l'essai sans compte est refusé (on ne laisse jamais un visiteur sans plafond).
+async function compterAppelInvite(ctx) {
+  try {
+    const r = await fetch(ctx.url + '/rest/v1/rpc/compter_appel_invite', {
+      method: 'POST', headers: { ...ctx.h, 'Content-Type': 'application/json' }, body: '{}'
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const appels = Number(j && j.appels), total = Number(j && j.total);
+    return Number.isFinite(appels) && Number.isFinite(total) ? { appels, total } : null;
+  } catch (e) { return null; }
+}
+
 export async function onRequestOptions() {
   return new Response('', { status: 200, headers: CORS });
 }
@@ -96,11 +119,17 @@ export async function onRequestPost(context) {
     // ---- Contrôle d'accès ----
     const ctx = await verifierUtilisateur(context.request, context.env || {});
     if (ctx.refus) return ctx.refus;
-    const d = droits(ctx.profil);
+    if (ctx.invite) {
+      const c = await compterAppelInvite(ctx);
+      if (!c) return repondre(503, { error: '🎁 L\'essai sans inscription est momentanément indisponible. Créez votre compte gratuit (3 jours) pour continuer.', code: 'ESSAI_INDISPONIBLE' });
+      if (c.total > INVITE_APPELS_JOUR_MAX) return repondre(403, { error: '🎁 Beaucoup de visiteurs essaient Briton Science aujourd\'hui ! Créez votre compte gratuit (3 jours) pour générer votre cours.', code: 'ESSAI_INVITE_COMPLET' });
+      if (c.appels > INVITE_APPELS_MAX) return repondre(403, { error: '🎁 Tu as utilisé ton cours gratuit. Crée ton compte gratuit pour continuer : 3 jours, jusqu\'à 4 cours par jour.', code: 'ESSAI_INVITE_FINI' });
+    }
+    const d = ctx.invite ? { ok: true, admin: false, invite: true } : droits(ctx.profil);
     if (!d.ok) {
       return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule pour continuer.', code: 'ACCES_EXPIRE' });
     }
-    if (!d.admin) {
+    if (!d.admin && !d.invite) {
       const appels = await compterAppel(ctx);
       const plafond = d.limite * APPELS_PAR_GENERATION + MARGE_APPELS;
       if (appels !== null && appels > plafond) {
@@ -110,8 +139,8 @@ export async function onRequestPost(context) {
 
     // ---- Appel à Claude (inchangé) ----
     const payload = await context.request.json();
-    const model = ALLOWED_MODELS.includes(payload.model) ? payload.model : DEFAULT_MODEL;
-    const maxTokens = Math.min(Number(payload.max_tokens) || 2000, MAX_TOKENS_LIMIT);
+    const model = (!ctx.invite && ALLOWED_MODELS.includes(payload.model)) ? payload.model : DEFAULT_MODEL;
+    const maxTokens = Math.min(Number(payload.max_tokens) || 2000, ctx.invite ? INVITE_MAX_TOKENS : MAX_TOKENS_LIMIT);
 
     const body = {
       model: model,
