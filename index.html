@@ -2144,8 +2144,87 @@ const s=c.subs.find(x=>x.id===S.sub);
 return s?(c.label+' '+s.label):c.label;
 }
 
+// ===== PDF DEPUIS FACEBOOK / INSTAGRAM (navigateurs intégrés) =====
+// Le navigateur intégré de Facebook (et d'Instagram, Messenger, TikTok…) ne sait ni imprimer ni enregistrer de fichier.
+// On ouvre alors le cours dans Chrome (ou Safari) avec son contenu dans l'adresse (#pdf=…) : il s'y affiche prêt à enregistrer.
+function estNavigateurIntegre(){
+  const ua=navigator.userAgent||'';
+  return /FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram|Messenger|Line\/|MicroMessenger|TikTok|musical_ly|BytedanceWebview|Snapchat|; wv\)/i.test(ua);
+}
+function nomAppIntegree(){
+  const ua=navigator.userAgent||'';
+  if(/Instagram/i.test(ua)) return 'Instagram';
+  if(/Messenger/i.test(ua)) return 'Messenger';
+  if(/FBAN|FBAV|FB_IAB|FB4A|FBIOS/i.test(ua)) return 'Facebook';
+  if(/TikTok|musical_ly|Bytedance/i.test(ua)) return 'TikTok';
+  return 'cette application';
+}
+function b64urlDepuisOctets(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function octetsDepuisB64url(t){ t=t.replace(/-/g,'+').replace(/_/g,'/'); while(t.length%4) t+='='; const s=atob(t); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function compresserTexte(txt){
+  const b=new TextEncoder().encode(txt);
+  if(typeof CompressionStream==='function'){
+    try{ const flux=new Blob([b]).stream().pipeThrough(new CompressionStream('deflate')); return 'z'+b64urlDepuisOctets(new Uint8Array(await new Response(flux).arrayBuffer())); }catch(e){}
+  }
+  return 'u'+b64urlDepuisOctets(b);
+}
+async function decompresserTexte(t){
+  const u=octetsDepuisB64url(t.slice(1));
+  if(t[0]==='z'){ const flux=new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate')); return new TextDecoder().decode(await new Response(flux).arrayBuffer()); }
+  return new TextDecoder().decode(u);
+}
+function fermerFenetrePdf(){ const o=document.getElementById('pdf-overlay'); if(o) o.remove(); try{ if(/^#pdf=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
+async function pdfDansNavigateur(content,titre){
+  let c=String(content||'');
+  c=c.replace(/<div class="ggb-screen">[\s\S]*?<!--\/ggb-screen-->/gi,'');
+  c=c.replace(/<div class="ggb-print"[^>]*>([\s\S]*?)<\/div><!--\/ggb-print-->/gi,'$1');
+  let code='';
+  try{ code=await compresserTexte(JSON.stringify({t:String(titre||'Cours'),h:c})); }catch(e){ console.warn('pdf', e); }
+  const chemin='/#pdf='+code;
+  try{ history.replaceState(null,'',chemin); }catch(e){}
+  const ua=navigator.userAgent||'', android=/Android/i.test(ua), ios=/iPhone|iPad|iPod/i.test(ua);
+  const nav=ios?'Safari':'Chrome', app=nomAppIntegree();
+  const lien=android ? 'intent://'+location.host+chemin+'#Intent;scheme=https;package=com.android.chrome;end'
+            : ios ? 'x-safari-https://'+location.host+chemin : location.origin+chemin;
+  const menu=ios ? 'touche <b>•••</b> puis «&nbsp;<b>Ouvrir dans le navigateur</b>&nbsp;»' : 'touche <b>⋮</b> en haut à droite, puis «&nbsp;<b>Ouvrir dans Chrome</b>&nbsp;» (ou «&nbsp;Ouvrir dans le navigateur&nbsp;»)';
+  fermerFenetrePdf(); try{ history.replaceState(null,'',chemin); }catch(e){}
+  const ov=document.createElement('div'); ov.id='pdf-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99997;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:20px;font-family:DM Sans,sans-serif;';
+  ov.innerHTML='<div style="max-width:380px;width:100%;background:linear-gradient(160deg,#17173c,#0b0b22);border:1px solid rgba(255,215,0,0.45);border-radius:18px;padding:24px 20px;text-align:center;color:#f0f0f8;box-shadow:0 20px 60px rgba(0,0,0,0.6);">'
+    +'<div style="font-size:40px;margin-bottom:6px;">📄</div>'
+    +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:17px;color:#FFD700;margin-bottom:10px;">Enregistre ton cours en PDF</div>'
+    +'<div style="font-size:14px;line-height:1.6;color:#cfcfe6;margin-bottom:16px;">Dans '+escHtml(app)+', on ne peut pas enregistrer de fichier. Ouvre ton cours dans <b style="color:#fff;">'+nav+'</b> : il s\'affichera avec le bouton «&nbsp;Télécharger en PDF&nbsp;».</div>'
+    +'<a href="'+lien+'" style="display:block;padding:14px;border-radius:11px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:Cinzel,serif;font-weight:800;font-size:14px;text-decoration:none;">🌐 Ouvrir dans '+nav+'</a>'
+    +'<div style="font-size:12px;color:#9a9ab8;line-height:1.5;margin-top:12px;">Rien ne se passe ? '+menu+'.</div>'
+    +'<button onclick="fermerFenetrePdf()" style="width:100%;margin-top:12px;padding:11px;border-radius:11px;background:transparent;border:1px solid rgba(255,255,255,0.2);color:#bbb;font-size:13px;cursor:pointer;">Fermer</button>'
+    +'</div>';
+  document.body.appendChild(ov);
+}
+function chargerScript(src){ return new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>ko(new Error('script')); document.head.appendChild(s); }); }
+// Ouvert dans Chrome/Safari avec #pdf=… : affiche le cours prêt à enregistrer en PDF (contenu nettoyé : aucun script)
+async function ouvrirPdfPartage(){
+  const m=(location.hash||'').match(/^#pdf=([A-Za-z0-9_\-]{2,})$/);
+  if(!m) return false;
+  if(estNavigateurIntegre()) return false;
+  try{
+    const brut=await decompresserTexte(m[1]);
+    if(brut.length>800000) throw new Error('trop long');
+    const d=JSON.parse(brut);
+    if(typeof DOMPurify==='undefined') await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js');
+    let h=DOMPurify.sanitize(String(d.h||''),{USE_PROFILES:{html:true,svg:true,svgFilters:true},FORBID_TAGS:['style','form','input','button','textarea','select','iframe','object','embed']});
+    h=h.replace(/\\(href|url)\b/g,'\\text');
+    const html=buildPrintHTML(h, escHtml(String(d.t||'Cours').slice(0,120)), true);
+    document.open(); document.write(html); document.close();
+    return true;
+  }catch(e){
+    console.warn('cours partagé illisible', e);
+    try{ history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+    return false;
+  }
+}
 // Télécharger en PDF — ouvre une fenêtre dédiée (fiable sur ordinateur ET téléphone)
 function downloadPDF(content,titre){
+if(estNavigateurIntegre()){ pdfDansNavigateur(content,titre); return; }
 const html=buildPrintHTML(content,titre);
 // Ouvrir une nouvelle fenêtre/onglet : sur mobile, l'iframe caché imprime la page parente (fond sombre),
 // alors qu'une vraie fenêtre n'imprime QUE le document.
@@ -2174,7 +2253,7 @@ function buildExerciseWithCorrection(){
 }
 
 // Construire le HTML d'impression (avec MathJax + en-tête Briton Science)
-function buildPrintHTML(content,titre){
+function buildPrintHTML(content,titre,partage){
 const date=new Date().toLocaleDateString('fr-FR');
 // Nettoyer les couleurs sombres (thème écran) pour un PDF lisible : titres en gras doré foncé, reste en noir
 let c=content;
@@ -2210,7 +2289,7 @@ c=c.replace(/\u0002(\d+)\u0002/g,(m,i)=>keep[+i]);
 }
 return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${titre}</title>
-<script>window.MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']]},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}};<\/script>
+<script>window.MathJax={${partage?"loader:{load:['ui/safe']},":''}tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']]},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}};<\/script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
 <style>
 @page{
@@ -2251,8 +2330,9 @@ body{text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;}
 <div class="print-bar">
 <button onclick="window.print()">📄 Télécharger / Imprimer en PDF</button>
 <span>Choisissez « Enregistrer au format PDF » dans les options d'impression</span>
+${partage?'<a href="/" style="display:inline-block;margin-top:6px;color:#FFD700 !important;font-size:12px;font-family:Arial,sans-serif;">← Retour à Briton Science</a>':''}
 </div>
-<div class="print-spacer"></div>
+<div class="print-spacer"${partage?' style="height:108px"':''}></div>
 <div class="header">
 <div class="logo">✦ BRITON SCIENCE</div>
 <div class="sub">Plateforme Éducative — Côte d'Ivoire</div>
@@ -4100,6 +4180,8 @@ async function submitWavePayment(){
 
 // Au chargement : init Supabase, puis vérifier s'il y a une session active
 window.addEventListener('DOMContentLoaded', async ()=>{
+  // Cours ouvert depuis Facebook pour être enregistré en PDF
+  if(await ouvrirPdfPartage()) return;
   initSupabase();
   // 1) PRIORITÉ à une session Supabase active (vrai utilisateur connecté)
   if(supa){
