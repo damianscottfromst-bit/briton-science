@@ -623,7 +623,7 @@ devtoolsOpen = false;
       🌐 EN
     </button>
     <button class="nav-cta secondary" id="nav-login-btn" onclick="ouvrirConnexion()">Se connecter</button>
-    <button class="nav-cta" id="nav-trial-btn" onclick="openRegister()">Essai gratuit</button>
+    <button class="nav-cta" id="nav-trial-btn" onclick="essayerSansCompte(this)">Essai gratuit</button>
     <button class="nav-cta secondary" id="nav-home-btn" onclick="showPage('home')">Accueil</button>
     <button class="nav-cta" id="nav-app-btn" onclick="allerALApp()">Accéder à l'App</button>
   </div>
@@ -665,10 +665,10 @@ devtoolsOpen = false;
     <h1 class="lp-h1">Cours, exercices et corrigés, <span class="gold-text">en un clic</span></h1>
     <p class="lp-lead">Briton Science est une application d'éducation qui utilise l'intelligence artificielle. Choisissez votre classe, la matière et le chapitre : vous obtenez un cours complet, des exercices et la correction de votre copie notée sur 20.</p>
     <div class="lp-ctas">
-      <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Essayer gratuitement 3 jours</button>
+      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer maintenant, sans inscription</button>
       <button class="lp-btn lp-btn-ghost" onclick="document.getElementById('lp-exemples').scrollIntoView({behavior:'smooth'})">Voir des exemples ↓</button>
     </div>
-    <div class="lp-trust"><span>✓ Sans paiement pour essayer</span><span>✓ Sur téléphone et ordinateur</span><span>✓ Élèves, étudiants, enseignants</span></div>
+    <div class="lp-trust"><span>✓ 1 cours gratuit tout de suite, sans compte</span><span>✓ Sur téléphone et ordinateur</span><span>✓ Élèves, étudiants, enseignants</span></div>
     <p class="lp-login-line">Déjà inscrit ? <a onclick="ouvrirConnexion()">Se connecter</a></p>
   </section>
 
@@ -751,6 +751,7 @@ devtoolsOpen = false;
         <li>💳 Ensuite, un abonnement mensuel payable avec Wave, si vous le souhaitez</li>
       </ul>
       <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Créer mon compte gratuit</button>
+      <p class="lp-login-line" style="margin-top:12px;">Pas encore décidé ? <a onclick="essayerSansCompte()">Essaie d'abord un cours, sans inscription</a></p>
     </div>
   </section>
 
@@ -771,9 +772,9 @@ devtoolsOpen = false;
   <!-- Appel final -->
   <section class="lp-sec lp-final">
     <h2 class="lp-h2">Prêt à réviser autrement ?</h2>
-    <p class="lp-sub">Créez votre compte en une minute et essayez tout pendant 3 jours.</p>
+    <p class="lp-sub">Génère ton premier cours tout de suite, sans inscription. Ensuite, crée ton compte pour 3 jours gratuits.</p>
     <div class="lp-ctas">
-      <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Essayer gratuitement 3 jours</button>
+      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer maintenant, sans inscription</button>
       <a class="lp-btn lp-btn-wa" href="https://wa.me/2250758405178?text=Bonjour%2C%20je%20voudrais%20des%20informations%20sur%20Briton%20Science" target="_blank" rel="noopener">💬 Une question ? WhatsApp</a>
     </div>
     <p class="lp-login-line">Déjà inscrit ? <a onclick="ouvrirConnexion()">Se connecter</a></p>
@@ -819,7 +820,7 @@ devtoolsOpen = false;
 
   <!-- Barre d'inscription collée en bas de l'écran (téléphone) -->
   <div id="lp-sticky">
-    <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Essai gratuit 3 jours</button>
+    <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer sans inscription</button>
     <button class="lp-btn lp-btn-ghost lp-btn-small" onclick="ouvrirConnexion()">Connexion</button>
   </div>
 </div>
@@ -844,8 +845,64 @@ window.scrollTo(0,0);
 if(typeof majBarreAccueil==='function') majBarreAccueil();
 }
 // ===== Accueil : le visiteur découvre l'application avant de s'inscrire =====
-function estConnecte(){ return !!(window.CURRENT_USER || window.CURRENT_ROLE); }
-function allerALApp(){ if(estConnecte()){ showPage('app'); initApp(); } else { openRegister(); } }
+function estConnecte(){ return !!(window.CURRENT_USER || (window.CURRENT_ROLE && window.CURRENT_ROLE!=='guest')); }
+function allerALApp(){ if(estConnecte()){ showPage('app'); initApp(); } else { essayerSansCompte(); } }
+// ===== ESSAI SANS INSCRIPTION : le visiteur génère 1 cours avant de créer son compte =====
+// Connexion anonyme Supabase (invisible) : le serveur /api/claude limite ces visiteurs (1 cours, plafond par jour).
+const CLE_ESSAI_INVITE='bs_essai_invite';
+function estInvite(){ return window.CURRENT_ROLE==='guest'; }
+function essaiInviteFait(){ try{ return localStorage.getItem(CLE_ESSAI_INVITE)==='fait'; }catch(e){ return false; } }
+function marquerEssaiInvite(){ try{ localStorage.setItem(CLE_ESSAI_INVITE,'fait'); }catch(e){} }
+async function essayerSansCompte(btn){
+  if(estConnecte()){ allerALApp(); return; }
+  const texte=btn?btn.innerHTML:'';
+  if(btn){ btn.disabled=true; btn.innerHTML='⏳ Préparation de ton essai…'; }
+  try{
+    if(!supa && typeof initSupabase==='function') initSupabase();
+    if(!supa || !supa.auth || typeof supa.auth.signInAnonymously!=='function') throw new Error('indisponible');
+    const {data}=await supa.auth.getSession();
+    let session=data&&data.session;
+    if(!session){
+      const r=await supa.auth.signInAnonymously();
+      if(r.error) throw r.error;
+      session=r.data&&r.data.session;
+    }
+    if(!session || !session.user || session.user.is_anonymous!==true) throw new Error('session');
+    entrerModeInvite();
+  }catch(e){
+    console.warn('essai sans compte', e);
+    openRegister();   // essai sans compte indisponible : inscription classique
+  }finally{
+    if(btn){ btn.disabled=false; btn.innerHTML=texte; }
+  }
+}
+function entrerModeInvite(){
+  window.CURRENT_ROLE='guest'; window.CURRENT_PROFILE=null; window.CURRENT_USER=null; window.CURRENT_NAME='';
+  S.forceCycle=null; window.STUDENT_CYCLES=null; S.eduLevel='';
+  fermerConnexion();
+  showPage('app');
+  if(typeof initApp==='function') initApp();
+  finVerifSession();
+}
+function fermerInvitation(){ const o=document.getElementById('invite-overlay'); if(o) o.remove(); }
+// Fenêtre « Crée ton compte pour continuer » (après le cours gratuit)
+function proposerInscription(message){
+  fermerInvitation();
+  const ov=document.createElement('div'); ov.id='invite-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99997;background:rgba(0,0,0,0.82);display:flex;align-items:center;justify-content:center;padding:20px;font-family:DM Sans,sans-serif;';
+  ov.innerHTML='<div style="max-width:380px;width:100%;background:linear-gradient(160deg,#17173c,#0b0b22);border:1px solid rgba(255,215,0,0.45);border-radius:18px;padding:26px 22px;text-align:center;color:#f0f0f8;box-shadow:0 20px 60px rgba(0,0,0,0.6);">'
+    +'<div style="font-size:42px;margin-bottom:6px;">🎓</div>'
+    +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:18px;color:#FFD700;margin-bottom:10px;">Tu as aimé ton cours ?</div>'
+    +(message?'<div style="font-size:13px;color:#ffd98a;margin-bottom:10px;line-height:1.5;">'+escHtml(message)+'</div>':'')
+    +'<div style="font-size:14px;line-height:1.6;color:#cfcfe6;margin-bottom:18px;">Crée ton compte en 1 minute pour continuer : <b style="color:#fff;">3 jours gratuits</b>, jusqu\'à <b style="color:#fff;">4 cours, exercices ou corrigés par jour</b>.</div>'
+    +'<button onclick="fermerInvitation();openRegister()" style="width:100%;padding:14px;border:none;border-radius:11px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:Cinzel,serif;font-weight:800;font-size:14px;letter-spacing:.5px;cursor:pointer;">🎁 Créer mon compte gratuit</button>'
+    +'<button onclick="fermerInvitation()" style="width:100%;margin-top:10px;padding:12px;border-radius:11px;background:transparent;border:1px solid rgba(255,255,255,0.2);color:#bbb;font-size:13px;cursor:pointer;">Plus tard</button>'
+    +'<div style="margin-top:12px;font-size:12px;color:#888;">Déjà inscrit ? <a onclick="fermerInvitation();ouvrirConnexion()" style="color:#FFD700;cursor:pointer;font-weight:700;">Se connecter</a></div>'
+    +'</div>';
+  document.body.appendChild(ov);
+}
+// Erreurs du serveur qui signifient « crée ton compte pour continuer » pour un visiteur
+function erreurEssaiInvite(e){ return estInvite() && !!(e && e.code && /^(ESSAI_|ACCES_EXPIRE|NON_CONNECTE|SESSION_EXPIREE)/.test(e.code)); }
 function ouvrirConnexion(){
   const r=document.getElementById('register-overlay'); if(r) r.style.display='none';
   const l=document.getElementById('login-overlay'); if(l){ l.style.display='flex'; l.style.opacity='1'; }
@@ -1328,7 +1385,7 @@ setApiBusy(false);
 throw new Error('⏳ Le service est très sollicité en ce moment. Beaucoup d\'élèves utilisent Briton Science. Patientez une minute puis réessayez — votre demande sera traitée. 🙏');
 }
 setApiBusy(false);
-throw new Error(msg);
+throw Object.assign(new Error(msg),{code:err&&err.code});
 }
 setApiBusy(false);
 const rep=await lireReponseIA(r);
@@ -1387,7 +1444,7 @@ if((r.status===429||r.status===529)&&i<3){setApiBusy(true,5);await new Promise(r
 if((r.status===504||r.status===502||r.status===503)&&i<3){setApiBusy(true,2);await new Promise(res=>setTimeout(res,1000));continue;}
 setApiBusy(false);
 if(r.status===429||r.status===529)throw new Error('⏳ Le service est très sollicité en ce moment. Patientez une minute puis réessayez. 🙏');
-throw new Error(msg);
+throw Object.assign(new Error(msg),{code:err&&err.code});
 }
 setApiBusy(false);
 let rep;
@@ -2363,6 +2420,7 @@ else if(loginRole==='teacher'){ S.role='teacher'; }
 else if(loginRole==='student'){ S.role='student'; }
 else if(loginRole==='university'){ S.role='student'; S.forceCycle='superieur'; S.eduType='university'; }
 else if(loginRole==='grande_ecole'){ S.role='student'; S.forceCycle='superieur'; S.eduType='grande_ecole'; }
+else if(loginRole==='guest'){ S.role='student'; }
 }
 if(!S.role) return buildRoleSelect();
 return buildMainApp();
@@ -2381,6 +2439,7 @@ function isHigherStudent(){ return ['university','grande_ecole'].includes(window
 function roleLabel(){
 const r=window.CURRENT_ROLE;
 if(r==='admin')return 'Administrateur';
+if(r==='guest')return 'Essai sans inscription';
 if(r==='teacher')return 'Professeur';
 if(r==='university')return 'Étudiant (Université)';
 if(r==='grande_ecole')return 'Étudiant (Grande École)';
@@ -2446,7 +2505,7 @@ const topBar = (window.CURRENT_ROLE==='admin')
 </div>`
 : `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
 <span style="font-size:11px;color:#8888aa;font-family:'Cinzel',serif;letter-spacing:1px;">${roleLabel()==='Professeur'?'🏫':isHigherStudent()?'🎓':'🎒'} ${roleLabel()}</span>
-<button class="back-btn" style="margin:0;" onclick="doLogout()">⏻ Déconnexion</button>
+${estInvite()?`<button class="back-btn" style="margin:0;color:#FFD700;border-color:rgba(255,215,0,0.45);" onclick="openRegister()">🎁 Créer mon compte</button>`:`<button class="back-btn" style="margin:0;" onclick="doLogout()">⏻ Déconnexion</button>`}
 </div>${accessInfo}`;
 return `
 <div style="animation:fadeUp 0.4s ease both;">
@@ -2571,7 +2630,15 @@ ${S.genMode!=='cours'?`<button onclick="S.exerciseForCorrect=S.generated;S.tab=1
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(needsSummary()&&S.genMode==='cours'&&!S.showFullForPupil?(S.studentSummary||S.generated):S.generated)}</div>
 ${needsSummary()&&S.genMode==='cours'&&S.studentSummary?`<div style="text-align:center;margin-top:12px;font-size:10px;color:#666;">📚 Ceci est un résumé adapté. Le cours complet est réservé aux lycéens, étudiants et enseignants.</div>`:''}
 </div>`:''}
+${carteInviteApresResultat(S.generated)}
 </div>`;
+}
+// Sous le cours gratuit d'un visiteur : invitation à créer son compte
+function carteInviteApresResultat(txt){
+  if(!estInvite() || !txt || /^[❌⏳]/.test(txt)) return '';
+  return '<div style="margin-top:14px;padding:18px 16px;border-radius:14px;background:linear-gradient(160deg,rgba(255,215,0,0.12),rgba(255,215,0,0.03));border:1px solid rgba(255,215,0,0.4);text-align:center;"><div style="font-family:Cinzel,serif;font-weight:800;font-size:16px;color:#FFD700;margin-bottom:6px;">🎉 Voilà ton cours !</div>'
+    +'<div style="font-size:13px;color:#d8d8ea;line-height:1.6;margin-bottom:12px;">Pour en générer d\'autres, des exercices et des corrigés notés sur 20 : crée ton compte en 1 minute. <b style="color:#fff;">3 jours gratuits</b>.</div>'
+    +'<button onclick="openRegister()" style="padding:12px 18px;border:none;border-radius:10px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:13px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div>';
 }
 function buildCorrect(){
 const hasContent=(S.exerciseForCorrect.trim()||S.pdfText);
@@ -2633,6 +2700,7 @@ ${canExportWord()?`<button onclick="downloadWord(buildExerciseWithCorrection(),g
 </div>
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(S.correction)}</div>
 </div>`:''}
+${carteInviteApresResultat(S.correction)}
 </div>`;
 }
 
@@ -2797,6 +2865,8 @@ ${card('🆕',n(a.inscrits),'Inscriptions','#2EC4B6')}
 ${card('⚡',n(a.generations),'Générations des inscrits','#FFD700')}
 ${card('🤖',n(a.appels_ia),'Requêtes à l\'IA (inscrits)','#E76F51')}
 ${card('👤',n(a.actifs),'Inscrits actifs','#6C63FF')}
+${st.version>=4?card('🧪',n(a.essais_visiteurs),'Essais sans compte','#3ddc84'):''}
+${st.version>=4?card('📖',n(a.essais_utilises),'Essais avec un cours généré','#3ddc84'):''}
 </div>
 ${st.version>=2?`<div style="font-size:11px;color:#9aa;margin:-4px 0 14px;">🧪 Vos propres tests (administrateur) aujourd'hui : <b style="color:#fff;">${n(a.generations_admin)}</b> génération(s) — non comptés ci-dessus.</div>`
 :`<div class="tip-box" style="background:rgba(255,215,0,0.07);border:1px solid rgba(255,215,0,0.3);color:#f3d77a;">⚠️ Pour voir les requêtes à l'IA et vos tests à part, exécutez « requete-5-statistiques.sql » dans Supabase (SQL Editor > New query > Run).</div>`}
@@ -2808,16 +2878,18 @@ ${card('🚀',n(tt.ont_genere)+' <span style="font-size:12px;color:#888;">('+pct
 ${card('📅',n(tt.inscrits_7j),'Inscriptions (7 jours)','#F4A261')}
 ${card('⚡',n(tt.generations_7j),'Générations (7 jours)','#F4A261')}
 ${card('🤖',n(tt.appels_ia_7j),'Requêtes à l\'IA (7 jours)','#E76F51')}
+${st.version>=4?card('🧪',n(tt.essais_visiteurs_7j)+' <span style="font-size:12px;color:#888;">('+n(tt.essais_utilises_7j)+' cours)</span>','Essais sans compte (7 jours)','#3ddc84'):''}
 ${card('🎁',n(tt.essais_en_cours),'Essais gratuits en cours','#E9C46A')}
 ${card('⭐',n(tt.abonnes_actifs),'Abonnés actifs','#2EC4B6')}
 </div>`;
   const jours=st.par_jour||[];
-  const maxI=Math.max(1,...jours.map(j=>n(j.inscriptions))), maxG=Math.max(1,...jours.map(j=>n(j.generations))), maxA=Math.max(1,...jours.map(j=>n(j.appels_ia)));
+  const maxI=Math.max(1,...jours.map(j=>n(j.inscriptions))), maxG=Math.max(1,...jours.map(j=>n(j.generations))), maxA=Math.max(1,...jours.map(j=>n(j.appels_ia))), maxE=Math.max(1,...jours.map(j=>n(j.essais_visiteurs)));
+  const avecEssais=st.version>=4, grille=avecEssais?'36px 1fr 1fr 1fr 1fr':'40px 1fr 1fr 1fr';
   const bar=(v,max,col)=>`<div style="display:flex;align-items:center;gap:6px;"><div style="flex:1;height:8px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;"><div style="height:100%;width:${Math.round(100*n(v)/max)}%;background:${col};border-radius:4px;"></div></div><span style="min-width:22px;text-align:right;color:#ddd;">${n(v)}</span></div>`;
   h+=`<div class="app-label" style="margin:6px 0 9px;">14 derniers jours</div>
 <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:11px;padding:12px 14px;margin-bottom:18px;font-size:11px;">
-<div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr;gap:8px;color:#888;margin-bottom:8px;"><span>Jour</span><span>🆕 Inscriptions</span><span>⚡ Générations</span><span>🤖 Requêtes IA</span></div>
-${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr;gap:8px;align-items:center;margin-bottom:6px;"><span style="color:#aaa;">${d.slice(8,10)}/${d.slice(5,7)}</span>${bar(j.inscriptions,maxI,'#2EC4B6')}${bar(j.generations,maxG,'#FFD700')}${bar(j.appels_ia,maxA,'#E76F51')}</div>`;}).join('')}
+<div style="display:grid;grid-template-columns:${grille};gap:8px;color:#888;margin-bottom:8px;"><span>Jour</span>${avecEssais?'<span>🧪 Essais</span>':''}<span>🆕 Inscriptions</span><span>⚡ Générations</span><span>🤖 Requêtes IA</span></div>
+${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid-template-columns:${grille};gap:8px;align-items:center;margin-bottom:6px;"><span style="color:#aaa;">${d.slice(8,10)}/${d.slice(5,7)}</span>${avecEssais?bar(j.essais_visiteurs,maxE,'#3ddc84'):''}${bar(j.inscriptions,maxI,'#2EC4B6')}${bar(j.generations,maxG,'#FFD700')}${bar(j.appels_ia,maxA,'#E76F51')}</div>`;}).join('')}
 </div>`;
   const prof=st.profils||[];
   if(prof.length) h+=`<div class="app-label" style="margin-bottom:9px;">Profils des comptes</div>
@@ -2830,7 +2902,7 @@ ${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid
 <thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;">Dernière connexion</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
 <tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:''}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
 </table></div>
-<div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
+<div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. 🧪 = visiteurs qui ont essayé sans créer de compte (1 cours gratuit chacun). ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
 </div>`;
   return h;
 }
@@ -2856,6 +2928,7 @@ if(bk){bk.disabled=!canCor;bk.style.background=canCor?'linear-gradient(135deg,#F
 function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 async function doGenerate(mode){
 if(S.loading)return;
+if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
 // Vérifier l'accès (sauf admin) : bloquer si la fenêtre gratuite / l'abonnement est expiré
 if(window.CURRENT_ROLE!=='admin' && window.CURRENT_PROFILE){
   const acc = accessActive(window.CURRENT_PROFILE);
@@ -2928,7 +3001,7 @@ const prompt=LANG==='en'
 ?`Crée un cours complet et détaillé sur "${S.topic}" pour un élève de ${getLevelLabel()} en Côte d'Ivoire selon le programme ivoirien officiel.\nStructure :\n1) Objectifs pédagogiques\n2) Définitions et notions clés\n3) Théorie complète avec explications\n4) Exemples résolus étape par étape\n5) Exercices d'application avec corrigés`
 :`Génère un exercice de ${subj.label} sur "${S.topic}" pour un élève de ${getLevelLabel()} en Côte d'Ivoire selon le programme ivoirien. 3 à 5 questions variées avec un barème.`);
 try{S.generated=await callClaude([{role:'user',content:prompt}],system,2,(needsFigure||needsCurve||needsCircuit)?7500:5000);}
-catch(e){console.error(e);S.generated=/504|timeout/i.test(e.message)?'⏳ La génération a pris trop de temps. Veuillez réessayer (sujet peut-être trop large — essayez un thème plus précis).':'❌ '+e.message;}
+catch(e){console.error(e);if(erreurEssaiInvite(e)){S.generated='';S.loading=false;setApiBusy(false);render();proposerInscription(/ESSAI_INVITE_FINI/.test(e.code)?'':e.message);return;}S.generated=/504|timeout/i.test(e.message)?'⏳ La génération a pris trop de temps. Veuillez réessayer (sujet peut-être trop large — essayez un thème plus précis).':'❌ '+e.message;}
 // Pour un élève du PRIMAIRE ou du COLLÈGE, générer en plus un RÉSUMÉ (les lycéens, étudiants et profs voient le cours complet)
 S.studentSummary='';
 if(needsSummary()&&mode==='cours'&&S.generated&&!S.generated.startsWith('❌')&&!S.generated.startsWith('⏳')){
@@ -2943,11 +3016,13 @@ if(S.generated && !S.generated.startsWith('❌') && !S.generated.startsWith('⏳
   const subjLabel = (findSubject(S.subject)?.label) || S.subject || 'Autre';
   trackActivity(isLesson?'cours':'exercice', subjLabel);
   countUsage();
+  if(estInvite()) marquerEssaiInvite();
 }
 S.loading=false;render();
 }
 async function doCorrect(){
 if(S.loading)return;
+if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
 // Vérifier l'accès et la limite du jour (sauf admin)
 if(window.CURRENT_ROLE!=='admin' && window.CURRENT_PROFILE){
   const acc = accessActive(window.CURRENT_PROFILE);
@@ -3003,7 +3078,7 @@ const prompt=hasAnswer
 messages=[{role:'user',content:prompt}];
 }
 S.correction=await callClaudeFull(messages,system,8000);
-}catch(e){console.error(e);S.correction=/504|timeout/i.test(e.message)?'⏳ La correction a pris trop de temps. Veuillez réessayer.':'❌ '+e.message+(/fetch|network|réseau|load failed/i.test(e.message)?' — Vérifiez votre connexion internet.':'');}
+}catch(e){console.error(e);if(erreurEssaiInvite(e)){S.correction='';S.loading=false;setApiBusy(false);render();proposerInscription(/ESSAI_INVITE_FINI/.test(e.code)?'':e.message);return;}S.correction=/504|timeout/i.test(e.message)?'⏳ La correction a pris trop de temps. Veuillez réessayer.':'❌ '+e.message+(/fetch|network|réseau|load failed/i.test(e.message)?' — Vérifiez votre connexion internet.':'');}
 setApiBusy(false);
 // Enregistrer l'activité de correction, avec la note si l'élève a fourni ses réponses
 if(S.correction && !S.correction.startsWith('❌') && !S.correction.startsWith('⏳')){
@@ -3016,6 +3091,7 @@ if(S.correction && !S.correction.startsWith('❌') && !S.correction.startsWith('
   }
   trackActivity('correction', subjLabel, scorePct);
   countUsage();
+  if(estInvite()) marquerEssaiInvite();
 }
 S.loading=false;render();
 }
@@ -3281,6 +3357,11 @@ function accessActive(profile){
 
 // Construit le bandeau d'état d'accès (temps gratuit restant ou statut Pro) affiché en haut de l'app
 function buildAccessBanner(){
+  // Visiteur en essai sans inscription
+  if(estInvite()){
+    if(essaiInviteFait()) return '<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.04));border:1px solid rgba(46,196,182,0.45);border-radius:11px;padding:11px 14px;margin-bottom:12px;font-size:13px;color:#bff5ef;line-height:1.5;">✅ Tu as utilisé ton cours gratuit. <b style="color:#fff;">Crée ton compte</b> pour continuer : 3 jours gratuits, jusqu\'à 4 cours par jour.<div style="margin-top:9px;"><button onclick="openRegister()" style="padding:9px 16px;border:none;border-radius:9px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:12px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div></div>';
+    return '<div style="background:linear-gradient(135deg,rgba(255,215,0,0.14),rgba(255,215,0,0.04));border:1px solid rgba(255,215,0,0.45);border-radius:11px;padding:11px 14px;margin-bottom:12px;font-size:13px;color:#ffe9a3;line-height:1.5;">🎁 <b style="color:#fff;">Essai sans inscription</b> : génère <b style="color:#fff;">1 cours gratuit</b> maintenant. Choisis ta classe, la matière, écris le chapitre, puis touche « Générer un cours ».</div>';
+  }
   // L'admin n'est pas limité dans le temps
   if(window.CURRENT_ROLE==='admin') return '';
   const p = window.CURRENT_PROFILE;
@@ -4008,7 +4089,9 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   if(supa){
     try{
       const {data} = await supa.auth.getSession();
-      if(data && data.session){
+      if(data && data.session && data.session.user && data.session.user.is_anonymous===true){
+        // Visiteur déjà venu en essai sans inscription : il revoit la page d'accueil (aucun essai de 3 jours démarré)
+      } else if(data && data.session){
         // Un vrai utilisateur est connecté → on efface toute session admin résiduelle
         try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
         let {data:prof} = await supa.from('profiles').select('*').eq('id', data.session.user.id).maybeSingle();
