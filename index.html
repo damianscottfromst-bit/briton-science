@@ -303,10 +303,12 @@ body.lp-verif #page-home{visibility:hidden}
 <body>
 
 <script>(function(){
-document.addEventListener('contextmenu', function(e){ e.preventDefault(); return false; });
-document.addEventListener('selectstart', function(e){ e.preventDefault(); return false; });
-document.addEventListener('copy', function(e){ e.preventDefault(); return false; });
-document.addEventListener('cut', function(e){ e.preventDefault(); return false; });
+// Dans les cases à remplir (e-mail, mot de passe, chapitre…), on laisse sélectionner, copier, coller et ouvrir le menu
+function dansUneCase(e){ let t=e.target; if(t && t.nodeType===3) t=t.parentElement; return !!(t && t.closest && t.closest('input,textarea,select,[contenteditable="true"]')); }
+document.addEventListener('contextmenu', function(e){ if(dansUneCase(e)) return; e.preventDefault(); return false; });
+document.addEventListener('selectstart', function(e){ if(dansUneCase(e)) return; e.preventDefault(); return false; });
+document.addEventListener('copy', function(e){ if(dansUneCase(e)) return; e.preventDefault(); return false; });
+document.addEventListener('cut', function(e){ if(dansUneCase(e)) return; e.preventDefault(); return false; });
 document.addEventListener('keydown', function(e){
 if(
 (e.ctrlKey && e.key === 'u') ||
@@ -319,21 +321,9 @@ e.stopPropagation();
 return false;
 }
 });
-let devtoolsOpen = false;
-const threshold = 160;
-setInterval(function(){
-if(
-window.outerWidth - window.innerWidth > threshold ||
-window.outerHeight - window.innerHeight > threshold
-){
-if(!devtoolsOpen){
-devtoolsOpen = true;
-document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#07071a;flex-direction:column;gap:20px;"><div style="font-size:60px;">🔒</div><div style="font-family:serif;font-size:22px;color:#FFD700;letter-spacing:2px;">ACCÈS INTERDIT</div><div style="font-size:13px;color:#888;">Briton Science est protégé.</div></div>';
-}
-} else {
-devtoolsOpen = false;
-}
-}, 1000);
+// (ancienne détection des « outils de développeur » supprimée : sur iPhone, les barres du navigateur et le clavier
+// la déclenchaient et remplaçaient la page par « Accès interdit » pendant l'inscription)
+
 })();</script>
 
 
