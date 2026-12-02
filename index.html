@@ -285,6 +285,8 @@ body.lp-verif #page-home{visibility:hidden}
 <style id="guide-essai-css">
 /* Parcours guidé de l'essai sans inscription */
 .guide-etapes{display:flex;gap:6px;margin:0 0 14px;}
+.bandeau-fin-essai{margin:0 0 16px;padding:14px 16px;border-radius:13px;background:linear-gradient(135deg,rgba(255,140,0,0.20),rgba(255,215,0,0.07));border:1.5px solid rgba(255,165,0,0.7);font-family:'DM Sans',sans-serif;text-align:left;animation:finEssaiPulse 2.4s ease-in-out infinite;}
+@keyframes finEssaiPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,165,0,0)}50%{box-shadow:0 0 18px 2px rgba(255,165,0,0.35)}}
 .guide-bienvenue{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(19,169,86,0.16),rgba(255,215,0,0.10));border:1px solid rgba(61,220,132,0.45);color:#e9fff3;font-size:13.5px;line-height:1.5;text-align:center;font-family:'DM Sans',sans-serif;}
 .guide-etape{flex:1;text-align:center;padding:8px 3px;border-radius:10px;font-size:11px;line-height:1.25;color:#8a8aa6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-family:'DM Sans',sans-serif;}
 .guide-etape b{display:block;width:22px;height:22px;margin:0 auto 4px;border-radius:50%;line-height:22px;font-size:12px;background:rgba(255,255,255,0.08);color:#bbb;}
@@ -3544,6 +3546,37 @@ function accessActive(profile){
 }
 
 // Construit le bandeau d'état d'accès (temps gratuit restant ou statut Pro) affiché en haut de l'app
+// ===== RAPPEL DE FIN D'ESSAI (automatique, dans les dernières 24 h) =====
+function quandFinEssai(fin, ms){
+  const hm = fin.getHours()+'\u00a0h\u00a0'+String(fin.getMinutes()).padStart(2,'0');   // espaces insécables : « 14 h 30 » ne se coupe pas
+  if(ms < 3600000) return 'dans '+Math.max(1,Math.ceil(ms/60000))+' min';
+  const auj=new Date(); const dem=new Date(auj.getFullYear(),auj.getMonth(),auj.getDate()+1);
+  if(fin.toDateString()===auj.toDateString()) return 'aujourd\'hui à '+hm;
+  if(fin.toDateString()===dem.toDateString()) return 'demain à '+hm;
+  return 'dans '+Math.round(ms/3600000)+' h';
+}
+function bandeauFinEssai(fin, ms){
+  const prof = window.CURRENT_ROLE==='teacher';
+  const quand = quandFinEssai(fin, ms);
+  const f = n => n.toLocaleString('fr-FR');
+  let prix;
+  if(prof){
+    const tl=(window.CURRENT_PROFILE&&window.CURRENT_PROFILE.teacher_level)||'college_lycee';
+    const tp=TEACHER_PLANS[tl]||TEACHER_PLANS.college_lycee;
+    prix='abonnement enseignant : <b>'+f(tp.amount)+' FCFA</b> pour 30 jours';
+  } else {
+    const g=studentGrid();
+    prix='à partir de <b>'+f(g.day)+' FCFA</b> le jour, ou <b>'+f(g.month)+' FCFA</b> le mois';
+  }
+  const titre = (prof ? 'Votre essai gratuit se termine ' : 'Ton essai gratuit se termine ')+quand;
+  const texte = prof ? 'Pour continuer à créer vos cours et exercices ensuite : '+prix+', payable avec Wave.'
+                     : 'Pour continuer à générer tes cours ensuite : '+prix+', payable avec Wave.';
+  return '<div id="bandeau-fin-essai" class="bandeau-fin-essai">'
+    +'<div style="font-size:15px;font-weight:800;color:#FFB347;line-height:1.35;">⏰ '+titre+'</div>'
+    +'<div style="font-size:12.5px;color:#ffe2b8;line-height:1.5;margin:6px 0 11px;">'+texte+'</div>'
+    +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:9px;padding:9px 16px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:DM Sans,sans-serif;">'+(prof?'💳 Voir mon abonnement':'💳 Voir les formules')+'</button>'
+    +'</div>';
+}
 function buildAccessBanner(){
   // Visiteur en essai sans inscription
   if(estInvite()){
@@ -3586,6 +3619,8 @@ function buildAccessBanner(){
   if(p.temp_access_expires_at){
     const ms = new Date(p.temp_access_expires_at).getTime()-now;
     if(ms>0){
+      // Dernières 24 h : rappel automatique bien visible (« Ton essai se termine demain à … »)
+      if(ms <= 24*3600*1000) return out + bandeauFinEssai(new Date(p.temp_access_expires_at), ms);
       const totalMin = Math.floor(ms/60000);
       const d = Math.floor(totalMin/1440), h = Math.floor((totalMin%1440)/60), m = totalMin%60;
       const reste = d>0 ? d+' j '+h+' h' : (h>0 ? h+'h'+(m<10?'0':'')+m : m+' min');
@@ -4160,7 +4195,9 @@ function showAccessExpired(isTest){
   const testBadge = isTest ? '<div style="background:rgba(255,215,0,0.15);border:1px solid rgba(255,215,0,0.5);border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:11px;color:#FFD700;font-weight:700;">🧪 MODE TEST (admin) — aperçu du parcours, aucun paiement réel ne sera enregistré</div>' : '';
   const closeBtn = isTest
     ? '<button onclick="document.getElementById(\'access-expired-overlay\').style.display=\'none\'" style="width:100%;padding:12px;border:1.5px solid rgba(255,255,255,0.15);border-radius:10px;margin-top:10px;background:transparent;color:#999;font-size:12px;cursor:pointer;">Fermer le test</button>'
-    : '<button onclick="doLogout()" style="width:100%;padding:12px;border:1.5px solid rgba(255,255,255,0.15);border-radius:10px;margin-top:10px;background:transparent;color:#999;font-size:12px;cursor:pointer;">Se déconnecter</button>';
+    : (window.CURRENT_PROFILE && accessActive(window.CURRENT_PROFILE).active)
+      ? '<button onclick="document.getElementById(\'access-expired-overlay\').style.display=\'none\'" style="width:100%;padding:12px;border:1.5px solid rgba(255,255,255,0.15);border-radius:10px;margin-top:10px;background:transparent;color:#bbb;font-size:12px;cursor:pointer;">← '+(accessActive(window.CURRENT_PROFILE).type==='free'?'Continuer mon essai':'Retour')+'</button>'
+      : '<button onclick="doLogout()" style="width:100%;padding:12px;border:1.5px solid rgba(255,255,255,0.15);border-radius:10px;margin-top:10px;background:transparent;color:#999;font-size:12px;cursor:pointer;">Se déconnecter</button>';
   // Enseignant : une seule formule, celle de son niveau d'enseignement
   const isTeacherPay = !isTest && window.CURRENT_ROLE==='teacher';
   let introText, plansHtml, payBtnLabel;
