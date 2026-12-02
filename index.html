@@ -381,8 +381,13 @@ devtoolsOpen = false;
     </div>
 
     
+    <div id="login-nouveau" style="margin:-6px 0 22px;padding:14px 16px;border-radius:12px;background:rgba(255,215,0,0.07);border:1px solid rgba(255,215,0,0.35);font-family:'DM Sans',sans-serif;text-align:center;">
+      <div style="font-size:13px;color:#f0f0f8;line-height:1.5;margin-bottom:10px;">🆕 <b>Première fois sur Briton Science ?</b><br>Tu n'as pas encore de mot de passe ici : crée d'abord ton compte.</div>
+      <button onclick="creerCompteDepuisConnexion()" style="width:100%;padding:12px;border:1.5px solid #FFD700;border-radius:9px;background:rgba(255,215,0,0.12);color:#FFD700;font-family:'Cinzel',serif;font-weight:700;font-size:12px;letter-spacing:1px;cursor:pointer;">🎁 Créer mon compte gratuit</button>
+    </div>
+    <div style="font-size:10px;letter-spacing:2px;color:#8888aa;text-align:center;margin-bottom:16px;font-family:'DM Sans',sans-serif;">— DÉJÀ INSCRIT ? CONNECTE-TOI —</div>
     <div style="margin-bottom:18px;">
-      <div style="font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:7px;">Email</div>
+      <div style="font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:7px;">Ton adresse e-mail</div>
       <input id="login-user" type="email" placeholder="votre.email@exemple.com" autocomplete="username"
         style="width:100%;padding:12px 14px;border-radius:9px;
           background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);
@@ -392,7 +397,7 @@ devtoolsOpen = false;
         onkeydown="if(event.key==='Enter')document.getElementById('login-pass').focus()"/>
     </div>
     <div style="margin-bottom:24px;">
-      <div style="font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:7px;">Mot de passe</div>
+      <div style="font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:7px;">Ton mot de passe Briton Science</div>
       <div style="position:relative;">
         <input id="login-pass" type="password" placeholder="Votre mot de passe" autocomplete="current-password"
           style="width:100%;padding:12px 42px 12px 14px;border-radius:9px;
@@ -405,6 +410,7 @@ devtoolsOpen = false;
           position:absolute;right:12px;top:50%;transform:translateY(-50%);
           cursor:pointer;font-size:16px;color:#888;user-select:none;" id="pass-eye">👁</span>
       </div>
+      <div style="font-size:11.5px;color:#ffd98a;line-height:1.45;margin-top:7px;font-family:'DM Sans',sans-serif;">🔑 Celui que tu as <b>inventé</b> en créant ton compte, <b>pas celui de ton e-mail</b>.</div>
     </div>
 
     
@@ -3618,7 +3624,7 @@ async function doLogin(){
   if(!email || !pass){ if(err){ err.style.display='block'; err.textContent='⚠️ Veuillez remplir tous les champs.'; } return; }
 
   if(!supa){ if(err){ err.style.display='block'; err.textContent='⚠️ Service indisponible, réessayez dans un instant.'; } return; }
-  if(err){ err.style.display='block'; err.style.color='#FFD700'; err.textContent='⏳ Connexion en cours…'; }
+  if(err){ err.style.display='block'; err.style.color='#FFD700'; err.style.textAlign='center'; err.textContent='⏳ Connexion en cours…'; }
   try{
     const {data, error} = await supa.auth.signInWithPassword({email, password:pass});
     if(error) throw error;
@@ -3666,14 +3672,32 @@ async function doLogin(){
     if(err){
       err.style.display='block'; err.style.color='#ff8888';
       let m = e.message;
-      if(m==='Invalid login credentials') m='Email ou mot de passe incorrect.';
-      else if(/email not confirmed|Email not confirmed/i.test(m)) m='📧 Votre email n\'est pas encore confirmé. Cliquez sur le lien reçu par email, puis reconnectez-vous.';
-      err.textContent='❌ '+m;
+      err.style.textAlign='center';
+      if(m==='Invalid login credentials'){
+        // Cas le plus fréquent : un visiteur sans compte tape son e-mail et le mot de passe de sa boîte e-mail
+        err.style.textAlign='left';
+        err.innerHTML='❌ <b>E-mail ou mot de passe incorrect.</b>'
+          +'<div style="margin-top:8px;color:#e8e8f4;line-height:1.6;font-size:12.5px;">'
+          +'• <b>Pas encore de compte ?</b> Ton mot de passe n\'existe pas encore : <a onclick="creerCompteDepuisConnexion()" style="color:#FFD700;font-weight:700;cursor:pointer;text-decoration:underline;">crée ton compte ici</a>.<br>'
+          +'• Le mot de passe à mettre est celui que <b>tu as inventé</b> en créant ton compte Briton Science, <b>pas celui de ton e-mail</b>.<br>'
+          +'• Mot de passe oublié ? <a href="https://wa.me/2250758405178?text=Bonjour%2C%20j%27ai%20oubli%C3%A9%20mon%20mot%20de%20passe%20Briton%20Science." target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">Écris-nous sur WhatsApp</a></div>';
+      } else {
+        if(/email not confirmed|Email not confirmed/i.test(m)) m='📧 Votre email n\'est pas encore confirmé. Cliquez sur le lien reçu par email, puis reconnectez-vous.';
+        err.textContent='❌ '+m;
+      }
     }
     const p=document.getElementById('login-pass'); if(p){p.value='';p.focus();}
   }
 }
 
+// Depuis l'écran de connexion : ouvrir l'inscription en gardant l'e-mail déjà tapé
+function creerCompteDepuisConnexion(){
+  const u=(document.getElementById('login-user')?.value||'').trim();
+  openRegister();
+  const r=document.getElementById('reg-email'); if(r && u && !r.value) r.value=u;
+  const lp=document.getElementById('login-pass'); if(lp) lp.value='';
+  const le=document.getElementById('login-error'); if(le) le.style.display='none';
+}
 function closeLoginOverlay(){
   const overlay = document.getElementById('login-overlay');
   if(overlay){ overlay.style.transition='opacity 0.5s'; overlay.style.opacity='0'; setTimeout(()=>{overlay.style.display='none';},500); }
