@@ -285,6 +285,7 @@ body.lp-verif #page-home{visibility:hidden}
 <style id="guide-essai-css">
 /* Parcours guidé de l'essai sans inscription */
 .guide-etapes{display:flex;gap:6px;margin:0 0 14px;}
+.guide-bienvenue{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(19,169,86,0.16),rgba(255,215,0,0.10));border:1px solid rgba(61,220,132,0.45);color:#e9fff3;font-size:13.5px;line-height:1.5;text-align:center;font-family:'DM Sans',sans-serif;}
 .guide-etape{flex:1;text-align:center;padding:8px 3px;border-radius:10px;font-size:11px;line-height:1.25;color:#8a8aa6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-family:'DM Sans',sans-serif;}
 .guide-etape b{display:block;width:22px;height:22px;margin:0 auto 4px;border-radius:50%;line-height:22px;font-size:12px;background:rgba(255,255,255,0.08);color:#bbb;}
 .guide-etape.fait{color:#7ef0c0;border-color:rgba(61,220,132,0.35);}
@@ -880,6 +881,19 @@ function allerALApp(){ if(estConnecte()){ showPage('app'); initApp(); } else { e
 const CLE_ESSAI_INVITE='bs_essai_invite';
 function estInvite(){ return window.CURRENT_ROLE==='guest'; }
 function essaiInviteFait(){ try{ return localStorage.getItem(CLE_ESSAI_INVITE)==='fait'; }catch(e){ return false; } }
+// Nouvel inscrit : le parcours guidé l'accompagne jusqu'à son PREMIER cours (pendant l'essai gratuit de 3 jours)
+function premierCoursFait(){
+  try{ const a=loadActivity(); if(a && (a.totalEx>0 || a.totalCorrect>0)) return true; }catch(e){}
+  try{ const id=window.CURRENT_PROFILE && window.CURRENT_PROFILE.id; return !!id && localStorage.getItem('bs_premier_cours_'+id)==='fait'; }catch(e){ return false; }
+}
+function marquerPremierCours(){ try{ const id=window.CURRENT_PROFILE && window.CURRENT_PROFILE.id; if(id) localStorage.setItem('bs_premier_cours_'+id,'fait'); }catch(e){} }
+function inscritAGuider(){
+  const r=window.CURRENT_ROLE, p=window.CURRENT_PROFILE;
+  if(!p || !r || r==='guest' || r==='admin') return false;
+  const acc=(typeof accessActive==='function') ? accessActive(p) : null;
+  if(!acc || !acc.active || acc.type!=='free') return false;   // essai gratuit en cours = nouvel inscrit (pas les abonnés)
+  return !premierCoursFait();
+}
 function marquerEssaiInvite(){ try{ localStorage.setItem(CLE_ESSAI_INVITE,'fait'); }catch(e){} }
 async function essayerSansCompte(btn){
   if(estConnecte()){ allerALApp(); return; }
@@ -1523,10 +1537,12 @@ function etapeGuide(){
 }
 function guideEssai(){
   const racine=document.getElementById('app-root'); if(!racine) return;
-  racine.querySelectorAll('.guide-indice,.guide-etapes').forEach(e=>e.remove());
+  racine.querySelectorAll('.guide-indice,.guide-etapes,.guide-bienvenue').forEach(e=>e.remove());
   racine.querySelectorAll('.guide-zone').forEach(e=>e.classList.remove('guide-zone'));
   const bc=document.getElementById('btn-gen-cours'); if(bc) bc.classList.remove('guide-pret');
-  if(typeof estInvite!=='function' || !estInvite() || essaiInviteFait() || S.tab!==0 || S.generated || S.loading){ _guideEtapePrec=0; return; }
+  const modeInvite = typeof estInvite==='function' && estInvite() && !essaiInviteFait();
+  const modeInscrit = !modeInvite && typeof inscritAGuider==='function' && inscritAGuider();
+  if((!modeInvite && !modeInscrit) || S.tab!==0 || S.generated || S.loading){ _guideEtapePrec=0; return; }
   const etape=etapeGuide();
   // Bandeau des 4 étapes, au-dessus du choix du cycle
   const cycleRow=racine.querySelector('.cycle-row');
@@ -1536,6 +1552,11 @@ function guideEssai(){
     const bande=document.createElement('div'); bande.className='guide-etapes';
     bande.innerHTML=noms.map((n,i)=>{ const k=i+1, cl=k<etape?'fait':(k===etape?'actif':''); return '<div class="guide-etape '+cl+'"><b>'+(k<etape?'✓':k)+'</b>'+n+'</div>'; }).join('');
     ancre.parentNode.insertBefore(bande, ancre);
+    if(modeInscrit){
+      const bienv=document.createElement('div'); bienv.className='guide-bienvenue';
+      bienv.innerHTML='🎉 <b>Ton compte est prêt !</b><br>Génère ton premier cours en 4 étapes : suis les cases jaunes 👇';
+      bande.parentNode.insertBefore(bienv, bande);
+    }
   }
   // Zone de l'étape en cours + consigne
   const chips=S.cycle==='primaire' && S.subject && typeof CHAPITRES_PRIMAIRE!=='undefined' && CHAPITRES_PRIMAIRE[S.subject];
@@ -2659,6 +2680,8 @@ Briton <span class="gold-text">Science</span>
 </div>`;
 }
 function buildMainApp(){
+// Étudiant du supérieur : « Supérieur » choisi AVANT de construire l'écran (sinon la ligne « Classe » n'apparaissait qu'au 2e affichage)
+if(S.forceCycle==='superieur' && !S.cycle) S.cycle='superieur';
 const cycle=getCycle();
 const tabs=[t('tab0'),t('tab1'),t('tab2')];
 if(window.CURRENT_ROLE==='admin') tabs.push('📊 Statistiques');
@@ -3191,7 +3214,7 @@ if(S.generated && !S.generated.startsWith('❌') && !S.generated.startsWith('⏳
   const subjLabel = (findSubject(S.subject)?.label) || S.subject || 'Autre';
   trackActivity(isLesson?'cours':'exercice', subjLabel);
   countUsage();
-  if(estInvite()) marquerEssaiInvite();
+  if(estInvite()) marquerEssaiInvite(); else marquerPremierCours();
 }
 S.loading=false;render();
 }
@@ -3266,7 +3289,7 @@ if(S.correction && !S.correction.startsWith('❌') && !S.correction.startsWith('
   }
   trackActivity('correction', subjLabel, scorePct);
   countUsage();
-  if(estInvite()) marquerEssaiInvite();
+  if(estInvite()) marquerEssaiInvite(); else marquerPremierCours();
 }
 S.loading=false;render();
 }
