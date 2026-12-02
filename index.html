@@ -465,16 +465,22 @@ devtoolsOpen = false;
     <!-- Étape 1 : identité -->
     <div id="reg-step1">
       <div style="font-size:13px;color:#9999b0;margin-bottom:16px;line-height:1.5;">Rejoignez Briton Science pour générer des cours adaptés au programme ivoirien.</div>
-      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Adresse email</label>
-      <input id="reg-email" type="email" placeholder="votre.nom@email.com" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;margin-bottom:14px;">
-      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Mot de passe (min. 6 caractères)</label>
-      <input id="reg-pass" type="password" placeholder="Votre mot de passe" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;margin-bottom:14px;">
+      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Ton adresse e-mail</label>
+      <input id="reg-email" type="email" inputmode="email" autocomplete="email" placeholder="exemple : kouame@gmail.com" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
+      <div style="font-size:11.5px;color:#9a9ab8;line-height:1.45;margin:6px 0 14px;">Pas d'adresse e-mail ? Utilise celle d'un parent (une adresse = un seul compte).</div>
+      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Invente ton mot de passe <span style="color:#777;letter-spacing:1px;">(6 caractères minimum)</span></label>
+      <div style="position:relative;">
+        <input id="reg-pass" type="password" autocomplete="new-password" placeholder="Choisis-le toi-même" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;padding-right:46px;">
+        <span id="reg-pass-oeil" onclick="voirMotDePasse('reg-pass',this)" title="Voir le mot de passe" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:17px;user-select:none;">👁</span>
+      </div>
+      <div style="font-size:11.5px;color:#9a9ab8;line-height:1.45;margin:6px 0 14px;color:#ffd98a;">🔑 C'est toi qui le choisis : personne ne te l'envoie. <b>Note-le bien</b>, il te servira pour te reconnecter. (Ce n'est pas le mot de passe de ton e-mail.)</div>
       <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Nom complet</label>
       <input id="reg-name" type="text" placeholder="Nom et prénom" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
       <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin:14px 0 6px;">Numéro WhatsApp <span style="color:#777;letter-spacing:1px;">(facultatif)</span></label>
       <input id="reg-whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
       <div style="font-size:11px;color:#8a8aa6;margin-top:5px;line-height:1.4;">Pour t'aider à bien démarrer. Hors Côte d'Ivoire : commence par l'indicatif (+33…).</div>
-      <button onclick="regGo(2)" style="width:100%;padding:14px;border:none;border-radius:10px;margin-top:22px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:'Cinzel',serif;font-weight:700;font-size:13px;letter-spacing:1.5px;cursor:pointer;text-transform:uppercase;">Continuer →</button>
+      <div id="reg-err1" style="display:none;margin-top:12px;padding:10px 14px;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.35);border-radius:8px;font-size:12.5px;color:#ff9a9a;line-height:1.5;"></div>
+      <button onclick="if(verifierEtape1())regGo(2)" style="width:100%;padding:14px;border:none;border-radius:10px;margin-top:22px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:'Cinzel',serif;font-weight:700;font-size:13px;letter-spacing:1.5px;cursor:pointer;text-transform:uppercase;">Continuer →</button>
       <div style="text-align:center;margin-top:16px;font-size:12px;color:#888;">Déjà inscrit ? <span onclick="backToLogin()" style="color:#FFD700;cursor:pointer;font-weight:700;">Se connecter</span></div>
     </div>
 
@@ -2791,13 +2797,14 @@ ${S.genMode!=='cours'?`<button onclick="S.exerciseForCorrect=S.generated;S.tab=1
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(needsSummary()&&S.genMode==='cours'&&!S.showFullForPupil?(S.studentSummary||S.generated):S.generated)}</div>
 ${needsSummary()&&S.genMode==='cours'&&S.studentSummary?`<div style="text-align:center;margin-top:12px;font-size:10px;color:#666;">📚 Ceci est un résumé adapté. Le cours complet est réservé aux lycéens, étudiants et enseignants.</div>`:''}
 </div>`:''}
-${carteInviteApresResultat(S.generated)}
+${carteInviteApresResultat(S.generated, S.genMode==='exercice'?'exercice':'cours')}
 </div>`;
 }
 // Sous le cours gratuit d'un visiteur : invitation à créer son compte
-function carteInviteApresResultat(txt){
+function carteInviteApresResultat(txt, genre){
   if(!estInvite() || !txt || /^[❌⏳]/.test(txt)) return '';
-  return '<div style="margin-top:14px;padding:18px 16px;border-radius:14px;background:linear-gradient(160deg,rgba(255,215,0,0.12),rgba(255,215,0,0.03));border:1px solid rgba(255,215,0,0.4);text-align:center;"><div style="font-family:Cinzel,serif;font-weight:800;font-size:16px;color:#FFD700;margin-bottom:6px;">🎉 Voilà ton cours !</div>'
+  const titre=genre==='exercice'?'🎉 Voilà ton exercice !':genre==='correction'?'🎉 Voilà ta correction !':'🎉 Voilà ton cours !';
+  return '<div style="margin-top:14px;padding:18px 16px;border-radius:14px;background:linear-gradient(160deg,rgba(255,215,0,0.12),rgba(255,215,0,0.03));border:1px solid rgba(255,215,0,0.4);text-align:center;"><div style="font-family:Cinzel,serif;font-weight:800;font-size:16px;color:#FFD700;margin-bottom:6px;">'+titre+'</div>'
     +'<div style="font-size:13px;color:#d8d8ea;line-height:1.6;margin-bottom:12px;">Pour en générer d\'autres, des exercices et des corrigés notés sur 20 : crée ton compte en 1 minute. <b style="color:#fff;">3 jours gratuits</b>.</div>'
     +'<button onclick="openRegister()" style="padding:12px 18px;border:none;border-radius:10px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:13px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div>';
 }
@@ -2861,7 +2868,7 @@ ${canExportWord()?`<button onclick="downloadWord(buildExerciseWithCorrection(),g
 </div>
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(S.correction)}</div>
 </div>`:''}
-${carteInviteApresResultat(S.correction)}
+${carteInviteApresResultat(S.correction,'correction')}
 </div>`;
 }
 
@@ -3891,6 +3898,39 @@ async function upsertProfilSur(data){
   }
   return res;
 }
+// Étape 1 de l'inscription : on vérifie TOUT de suite (sinon l'erreur « mot de passe » apparaissait à l'étape 3, où il n'y a pas de case mot de passe)
+function erreurEtape1(champ, message){
+  const box=document.getElementById('reg-err1');
+  ['reg-email','reg-pass','reg-name','reg-whatsapp'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.borderColor='rgba(255,215,0,0.15)'; });
+  if(!message){ if(box) box.style.display='none'; return; }
+  if(typeof regGo==='function') regGo(1);
+  if(box){ box.style.display='block'; box.textContent='❌ '+message; }
+  const el=document.getElementById(champ);
+  if(el){
+    el.style.borderColor='#ff6b6b';
+    // dès que la personne corrige la case, le rouge disparaît
+    el.addEventListener('input', ()=>{ el.style.borderColor='rgba(255,215,0,0.15)'; if(box) box.style.display='none'; }, {once:true});
+    try{ el.scrollIntoView({behavior:'smooth',block:'center'}); el.focus({preventScroll:true}); }catch(e){}
+  }
+  const err=document.getElementById('reg-error'); if(err) err.style.display='none';
+}
+function verifierEtape1(){
+  const email=(document.getElementById('reg-email')?.value||'').trim();
+  const pass=document.getElementById('reg-pass')?.value||'';
+  const name=(document.getElementById('reg-name')?.value||'').trim();
+  if(!email){ erreurEtape1('reg-email','Écris ton adresse e-mail (exemple : kouame@gmail.com). Pas d\'e-mail ? Utilise celle d\'un parent.'); return false; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ erreurEtape1('reg-email','Cette adresse e-mail n\'est pas complète. Exemple : kouame@gmail.com'); return false; }
+  if(pass.length<6){ erreurEtape1('reg-pass', pass ? 'Ton mot de passe est trop court : invente-en un d\'au moins 6 caractères (lettres ou chiffres).' : 'Invente ton mot de passe (6 caractères minimum) et note-le : personne ne te l\'envoie, c\'est toi qui le choisis.'); return false; }
+  if(!name){ erreurEtape1('reg-name','Écris ton nom et ton prénom.'); return false; }
+  if(typeof normaliserWhatsApp==='function' && normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value)===null){ erreurEtape1('reg-whatsapp','Numéro WhatsApp incorrect : écris-le avec 10 chiffres (exemple : 07 58 40 51 78) ou laisse la case vide.'); return false; }
+  erreurEtape1(null,'');
+  return true;
+}
+function voirMotDePasse(id, oeil){
+  const p=document.getElementById(id); if(!p) return;
+  const cache=p.type==='password'; p.type=cache?'text':'password';
+  if(oeil) oeil.textContent=cache?'🙈':'👁';
+}
 async function doRegister(){
   const email=(document.getElementById('reg-email')?.value||'').trim().toLowerCase();
   const pass=document.getElementById('reg-pass')?.value||'';
@@ -3898,10 +3938,8 @@ async function doRegister(){
   const err=document.getElementById('reg-error');
   const showErr=m=>{ if(err){err.style.display='block';err.style.color='#ff8888';err.textContent='❌ '+m;} };
   // Validations
-  if(!email||!pass||!name){ showErr('Veuillez remplir email, mot de passe et nom à l\'étape 1.'); return; }
-  if(pass.length<6){ showErr('Le mot de passe doit faire au moins 6 caractères.'); return; }
+  if(!verifierEtape1()) return;   // revient à l'étape 1 et montre la case à corriger
   const whatsapp=normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value);
-  if(whatsapp===null){ showErr('Numéro WhatsApp incorrect (étape 1) : écris-le avec 10 chiffres, ex. 07 58 40 51 78, ou laisse la case vide.'); return; }
   let age=null, niveau=null, idType=null, idNum=null, role='student';
   if(regRole==='teacher'){
     role='teacher';
@@ -4011,10 +4049,10 @@ async function doRegister(){
     else { try{ raw = JSON.stringify(e); }catch(_){ raw = String(e); } }
     if(!raw || raw==='{}') raw = 'Une erreur est survenue lors de la création du compte. Vérifiez votre connexion et réessayez.';
     let msg;
-    if(/already registered|already exists|User already/i.test(raw)) msg='Cet email a déjà un compte. Connectez-vous.';
-    else if(/rate limit|rate exceeded|too many/i.test(raw)) msg='Trop de tentatives. Patientez quelques minutes avant de réessayer.';
-    else if(/password/i.test(raw) && /least|court|short|6/i.test(raw)) msg='Le mot de passe doit faire au moins 6 caractères.';
-    else if(/invalid.*email|email.*invalid/i.test(raw)) msg='Adresse email invalide.';
+    if(/already registered|already exists|User already/i.test(raw)){ erreurEtape1('reg-email','Cette adresse e-mail a déjà un compte : touche « Se connecter » en bas. Pour un autre enfant, utilise une autre adresse e-mail.'); return; }
+    if(/password/i.test(raw) && /least|court|short|6|weak/i.test(raw)){ erreurEtape1('reg-pass','Ton mot de passe est trop court : invente-en un d\'au moins 6 caractères.'); return; }
+    if(/invalid.*email|email.*invalid/i.test(raw)){ erreurEtape1('reg-email','Cette adresse e-mail n\'est pas valide. Exemple : kouame@gmail.com'); return; }
+    if(/rate limit|rate exceeded|too many/i.test(raw)) msg='Trop de tentatives. Patientez quelques minutes avant de réessayer.';
     else msg=raw;
     showErr(msg);
   }
