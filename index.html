@@ -2675,8 +2675,9 @@ function buildMainApp(){
 // Étudiant du supérieur : « Supérieur » choisi AVANT de construire l'écran (sinon la ligne « Classe » n'apparaissait qu'au 2e affichage)
 if(S.forceCycle==='superieur' && !S.cycle) S.cycle='superieur';
 const cycle=getCycle();
-const tabs=[t('tab0'),t('tab1'),t('tab2')];
-if(window.CURRENT_ROLE==='admin') tabs.push('📊 Statistiques');
+// [libellé, numéro d'onglet] : « Mes cours » porte le n° 4 (le n° 3 reste les statistiques de l'administrateur)
+const tabs=[[t('tab0'),0],[t('tab1'),1],[t('tab4'),4],[t('tab2'),2]];
+if(window.CURRENT_ROLE==='admin') tabs.push(['📊 Statistiques',3]);
 // Cycles visibles selon le rôle :
 // - étudiants université/grande école -> uniquement Supérieur pré-sélectionné, mais accès à tout (recherche)
 // - élèves -> uniquement primaire/collège/lycée (jamais le supérieur)
@@ -2762,10 +2763,10 @@ ${cycle?.emoji} ${getLevelLabel()}
 </div>`:''}
 
 <div class="app-tabs">
-${tabs.map((t,i)=>`<button class="app-tab ${S.tab===i?'active':''}" onclick="S.tab=${i};render()">${t}</button>`).join('')}
+${tabs.map(([lib,i])=>`<button class="app-tab ${S.tab===i?'active':''}" onclick="S.tab=${i};${i===4?'ouvrirMesCours();':''}render()">${lib}</button>`).join('')}
 </div>
 
-${S.tab===0?buildGenerate():S.tab===1?buildCorrect():(S.tab===3&&window.CURRENT_ROLE==='admin')?buildStats():buildProgress()}
+${S.tab===0?buildGenerate():S.tab===1?buildCorrect():S.tab===4?buildMesCours():(S.tab===3&&window.CURRENT_ROLE==='admin')?buildStats():buildProgress()}
 </div>`;
 }
 function buildGenerate(){
@@ -2817,6 +2818,7 @@ ${S.genMode!=='cours'?`<button onclick="S.exerciseForCorrect=S.generated;S.tab=1
 </div>
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(needsSummary()&&S.genMode==='cours'&&!S.showFullForPupil?(S.studentSummary||S.generated):S.generated)}</div>
 ${needsSummary()&&S.genMode==='cours'&&S.studentSummary?`<div style="text-align:center;margin-top:12px;font-size:10px;color:#666;">📚 Ceci est un résumé adapté. Le cours complet est réservé aux lycéens, étudiants et enseignants.</div>`:''}
+${!estInvite()?`<div id="histo-note-gen" onclick="S.tab=4;ouvrirMesCours();render();allerAuxOnglets()" style="text-align:right;font-size:10.5px;color:#2EC4B6;margin-top:10px;cursor:pointer;">${S.histoGen&&S.histoGen===S.generated?'📚 Gardé dans « Mes cours »':''}</div>`:''}
 </div>`:''}
 ${carteInviteApresResultat(S.generated, S.genMode==='exercice'?'exercice':'cours')}
 </div>`;
@@ -2888,6 +2890,7 @@ ${canExportWord()?`<button onclick="downloadWord(buildExerciseWithCorrection(),g
 </div>
 </div>
 <div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(S.correction)}</div>
+${!estInvite()?`<div id="histo-note-cor" onclick="S.tab=4;ouvrirMesCours();render();allerAuxOnglets()" style="text-align:right;font-size:10.5px;color:#2EC4B6;margin-top:10px;cursor:pointer;">${S.histoCor&&S.histoCor===S.correction?'📚 Gardé dans « Mes cours »':''}</div>`:''}
 </div>`:''}
 ${carteInviteApresResultat(S.correction,'correction')}
 </div>`;
@@ -2939,6 +2942,150 @@ r.onload=()=>res(r.result.split(',')[1]);
 r.onerror=rej;
 r.readAsDataURL(file);
 });
+}
+// ===== MES COURS : chaque cours, exercice et corrigé est gardé dans le compte (table Supabase « historique », requête 10) =====
+const HISTO_TYPES={cours:{ic:'📘',lab:'Cours'},exercice:{ic:'✍️',lab:'Exercice'},correction:{ic:'✅',lab:'Corrigé'}};
+const HISTO={uid:null,items:null,loading:false,erreur:'',absente:false,filtre:'tout',ouvert:null,contenu:'',sujet:'',chargeContenu:false,confirm:false,erreurSuppr:''};
+// Montrer les onglets (et ce qu'il y a dessous) plutôt que le haut de la page
+function allerAuxOnglets(){ try{ const tb=document.querySelector('.app-tabs'); if(tb) tb.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+function histoUid(){ return (window.CURRENT_PROFILE&&window.CURRENT_PROFILE.id)||null; }
+function histoVerifierCompte(){ const u=histoUid(); if(HISTO.uid!==u){ Object.assign(HISTO,{uid:u,items:null,loading:false,erreur:'',ouvert:null,contenu:'',sujet:'',confirm:false,erreurSuppr:''}); } }
+function histoTableAbsente(e){ const m=String((e&&(e.code||'')+' '+(e.message||''))||e||''); return /42P01|PGRST205|schema cache|does not exist|Could not find the table/i.test(m); }
+function histoTitre(type){
+  if(type==='correction'){
+    const ex=(S.exerciseForCorrect||'').trim();
+    if(ex && !/^\[Fichier/.test(ex)) return ex.replace(/\s+/g,' ').slice(0,90);
+    if(S.pdfName) return 'Exercice : '+S.pdfName.replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ').slice(0,80);
+    return 'Exercice corrigé';
+  }
+  return ((S.topic||'').trim() || S.filiereMatiere || (type==='cours'?'Cours':'Exercice')).slice(0,120);
+}
+async function enregistrerHistorique(type, contenu, cle){
+  try{
+    if(!supa || !contenu || /^[❌⏳]/.test(contenu)) return;
+    histoVerifierCompte();
+    const subj=(typeof findSubject==='function' && findSubject(S.subject)?.label)||S.subject||'';
+    const ligne={type, contenu:String(contenu).slice(0,100000), titre:histoTitre(type),
+      classe:String((typeof getLevelLabel==='function'&&getLevelLabel())||'').slice(0,120), matiere:String(S.filiereMatiere||subj||'').slice(0,120)};
+    if(type==='correction'){ const ex=(S.exerciseForCorrect||'').trim(); if(ex && !/^\[Fichier/.test(ex)) ligne.sujet=ex.slice(0,20000); }
+    const {error}=await supa.from('historique').insert(ligne);
+    if(error){ console.warn('« Mes cours » : non enregistré', error.message||error); if(histoTableAbsente(error)) HISTO.absente=true; return; }
+    HISTO.items=null;   // la liste sera rechargée à la prochaine ouverture de « Mes cours »
+    if(type==='correction') S.histoCor=cle; else S.histoGen=cle;
+    const n=document.getElementById(type==='correction'?'histo-note-cor':'histo-note-gen'); if(n) n.textContent='📚 Gardé dans « Mes cours »';
+  }catch(e){ console.warn('« Mes cours » : non enregistré', e); }
+}
+function ouvrirMesCours(){ histoVerifierCompte(); HISTO.ouvert=null; HISTO.confirm=false; HISTO.erreurSuppr=''; if(HISTO.items===null && !HISTO.loading) chargerHistorique(); }
+async function chargerHistorique(){
+  if(!supa || estInvite()) return;
+  histoVerifierCompte();
+  HISTO.loading=true; HISTO.erreur='';
+  try{
+    const {data,error}=await supa.from('historique').select('id,type,classe,matiere,titre,created_at').order('created_at',{ascending:false}).limit(100);
+    if(error) throw error;
+    HISTO.items=data||[]; HISTO.absente=false;
+  }catch(e){
+    HISTO.items=null; HISTO.absente=histoTableAbsente(e);
+    HISTO.erreur=HISTO.absente?'':'Impossible de charger tes cours. Vérifie ta connexion internet, puis touche « Réessayer ».';
+  }
+  HISTO.loading=false;
+  if(S.tab===4) render();
+}
+async function ouvrirCoursHistorique(id){
+  const it=(HISTO.items||[]).find(x=>x.id===id); if(!it) return;
+  Object.assign(HISTO,{ouvert:it,contenu:'',sujet:'',chargeContenu:true,confirm:false,erreurSuppr:''});
+  render(); allerAuxOnglets();
+  try{
+    const {data,error}=await supa.from('historique').select('contenu,sujet').eq('id',id).maybeSingle();
+    if(error) throw error;
+    HISTO.contenu=(data&&data.contenu)||'❌ Ce cours n\'existe plus.'; HISTO.sujet=(data&&data.sujet)||'';
+  }catch(e){ HISTO.contenu='❌ Impossible d\'ouvrir ce cours. Vérifie ta connexion internet, puis réessaie.'; }
+  HISTO.chargeContenu=false;
+  if(S.tab===4 && HISTO.ouvert===it) render();
+}
+async function supprimerCoursHistorique(){
+  const it=HISTO.ouvert; if(!it) return;
+  if(!HISTO.confirm){ HISTO.confirm=true; render(); return; }
+  try{
+    const {error}=await supa.from('historique').delete().eq('id',it.id);
+    if(error) throw error;
+    HISTO.items=(HISTO.items||[]).filter(x=>x.id!==it.id); HISTO.ouvert=null; HISTO.confirm=false;
+  }catch(e){ HISTO.confirm=false; HISTO.erreurSuppr='Suppression impossible : vérifie ta connexion internet.'; }
+  render();
+}
+function pdfCoursHistorique(){
+  const it=HISTO.ouvert; if(!it || !HISTO.contenu || /^❌/.test(HISTO.contenu)) return;
+  const html=(HISTO.sujet?'<h2>Énoncé</h2>'+mdFormat(HISTO.sujet)+'<hr>':'')+mdFormat(HISTO.contenu);
+  downloadPDF(html, ((HISTO_TYPES[it.type]||{}).lab||'Cours')+' - '+(it.titre||'Briton Science'));
+}
+function histoDate(iso){
+  try{ const d=new Date(iso), auj=new Date(), hier=new Date(auj.getFullYear(),auj.getMonth(),auj.getDate()-1);
+    const h=d.getHours()+' h '+String(d.getMinutes()).padStart(2,'0');
+    if(d.toDateString()===auj.toDateString()) return 'Aujourd\'hui, '+h;
+    if(d.toDateString()===hier.toDateString()) return 'Hier, '+h;
+    return d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+', '+h; }catch(e){ return ''; }
+}
+function buildMesCours(){
+  const carte='background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;';
+  const bouton='border:1px solid rgba(255,215,0,0.35);background:rgba(255,215,0,0.08);color:#FFD700;border-radius:8px;padding:6px 12px;font-size:11px;cursor:pointer;';
+  if(estInvite()) return `<div style="${carte}padding:24px 18px;text-align:center;">
+    <div style="font-size:34px;margin-bottom:8px;">📚</div>
+    <div style="font-weight:800;color:#FFD700;font-size:16px;margin-bottom:8px;">Garde tous tes cours</div>
+    <div style="font-size:13px;color:#cfcfe6;line-height:1.6;margin-bottom:14px;">Avec un compte, chaque cours, exercice et corrigé que tu génères est gardé ici. Tu le retrouves quand tu veux, sur n'importe quel téléphone.</div>
+    <button onclick="openRegister()" style="padding:12px 18px;border:none;border-radius:10px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:13px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div>`;
+  histoVerifierCompte();
+  if(HISTO.ouvert) return buildCoursOuvert();
+  const titre=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;">
+    <div style="font-family:'Cinzel',serif;font-weight:700;color:#FFD700;font-size:15px;letter-spacing:1px;">📚 Mes cours</div>
+    <button onclick="HISTO.items=null;HISTO.erreur='';chargerHistorique();render()" style="${bouton}">↻ Actualiser</button></div>`;
+  if(HISTO.items===null && !HISTO.loading && !HISTO.erreur && !HISTO.absente) setTimeout(chargerHistorique,0);
+  if(HISTO.loading || (HISTO.items===null && !HISTO.erreur && !HISTO.absente))
+    return titre+`<div style="${carte}padding:26px;text-align:center;color:#9a9ab8;font-size:13px;"><span class="loading-dots"><span></span><span></span><span></span></span><div style="margin-top:8px;">Chargement de tes cours…</div></div>`;
+  if(HISTO.absente)
+    return titre+`<div style="${carte}padding:20px 18px;font-size:13px;color:#cfcfe6;line-height:1.6;">📚 « Mes cours » arrive très bientôt : tes prochains cours, exercices et corrigés seront gardés ici.${window.CURRENT_ROLE==='admin'?'<br><span style="color:#FFB347;">Administrateur : exécutez la requête « requete-10-historique.sql » dans Supabase (SQL Editor &gt; New query &gt; Run).</span>':''}</div>`;
+  if(HISTO.erreur)
+    return titre+`<div style="${carte}padding:20px 18px;font-size:13px;color:#ff9a9a;line-height:1.6;">❌ ${HISTO.erreur}<div style="margin-top:12px;"><button onclick="HISTO.erreur='';chargerHistorique();render()" style="${bouton}">Réessayer</button></div></div>`;
+  const items=HISTO.items||[];
+  if(!items.length)
+    return titre+`<div style="${carte}padding:24px 18px;text-align:center;">
+      <div style="font-size:30px;margin-bottom:6px;">🗂️</div>
+      <div style="font-size:13px;color:#cfcfe6;line-height:1.6;margin-bottom:14px;">Tu n'as encore rien généré.<br>Tes cours, exercices et corrigés apparaîtront ici <b>automatiquement</b>.</div>
+      <button onclick="S.tab=0;render()" style="padding:11px 16px;border:none;border-radius:10px;background:linear-gradient(135deg,#6C63FF,#2EC4B6);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;">✦ Générer mon premier cours</button></div>`;
+  const nb={tout:items.length,cours:0,exercice:0,correction:0}; items.forEach(x=>{ if(nb[x.type]!==undefined) nb[x.type]++; });
+  const filtres=[['tout','Tout'],['cours','📘 Cours'],['exercice','✍️ Exercices'],['correction','✅ Corrigés']]
+    .map(([k,l])=>`<button onclick="HISTO.filtre='${k}';render()" style="padding:6px 11px;border-radius:20px;font-size:11.5px;cursor:pointer;border:1px solid ${HISTO.filtre===k?'#FFD700':'rgba(255,255,255,0.12)'};background:${HISTO.filtre===k?'rgba(255,215,0,0.14)':'transparent'};color:${HISTO.filtre===k?'#FFD700':'#bbb'};">${l} <b>${nb[k]}</b></button>`).join('');
+  const vus=items.filter(x=>HISTO.filtre==='tout'||x.type===HISTO.filtre);
+  const liste=vus.map(it=>{
+    const ty=HISTO_TYPES[it.type]||HISTO_TYPES.cours, id=String(it.id).replace(/[^0-9a-f-]/gi,'');
+    const sous=[ty.lab, it.matiere, it.classe].filter(Boolean).map(x=>escHtml(String(x))).join(' · ');
+    return `<div class="histo-item" onclick="ouvrirCoursHistorique('${id}')" style="display:flex;gap:12px;align-items:center;padding:12px 14px;margin-bottom:8px;${carte}cursor:pointer;">
+      <div style="font-size:22px;flex-shrink:0;">${ty.ic}</div>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;color:#f0f0f8;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(String(it.titre||ty.lab))}</div>
+      <div style="font-size:11px;color:#9a9ab8;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sous}</div></div>
+      <div style="font-size:10.5px;color:#888;white-space:nowrap;flex-shrink:0;">${histoDate(it.created_at)}</div></div>`;
+  }).join('') || `<div style="font-size:12.5px;color:#888;padding:14px;text-align:center;">Rien dans cette catégorie pour l'instant.</div>`;
+  return titre+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${filtres}</div>${liste}
+    <div style="font-size:10.5px;color:#666;text-align:center;margin-top:10px;">Tes 100 derniers cours sont gardés dans ton compte.</div>`;
+}
+function buildCoursOuvert(){
+  const it=HISTO.ouvert, ty=HISTO_TYPES[it.type]||HISTO_TYPES.cours;
+  const sous=[it.matiere, it.classe, histoDate(it.created_at)].filter(Boolean).map(x=>escHtml(String(x))).join(' · ');
+  return `<button onclick="HISTO.ouvert=null;HISTO.confirm=false;render()" style="background:none;border:none;color:#c0b8ff;font-size:13px;cursor:pointer;padding:4px 0;margin-bottom:10px;">← Mes cours</button>
+  <div class="result-box" style="border:1px solid rgba(255,215,0,0.25);">
+    <div class="result-label" style="color:#FFD700;margin-bottom:6px;">${ty.ic} ${ty.lab}</div>
+    <div style="font-weight:800;color:#f0f0f8;font-size:15px;line-height:1.4;">${escHtml(String(it.titre||ty.lab))}</div>
+    <div style="font-size:11px;color:#9a9ab8;margin:4px 0 12px;">${sous}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      <button onclick="pdfCoursHistorique()" style="font-size:10.5px;color:#FF6B6B;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:6px;padding:5px 12px;cursor:pointer;">📄 PDF</button>
+      ${HISTO.confirm
+        ?`<button onclick="supprimerCoursHistorique()" style="font-size:10.5px;color:#fff;background:#d64545;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;">Oui, supprimer</button><button onclick="HISTO.confirm=false;render()" style="font-size:10.5px;color:#bbb;background:transparent;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:5px 12px;cursor:pointer;">Annuler</button>`
+        :`<button onclick="supprimerCoursHistorique()" style="font-size:10.5px;color:#bbb;background:transparent;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:5px 12px;cursor:pointer;">🗑 Supprimer</button>`}
+    </div>
+    ${HISTO.erreurSuppr?`<div style="font-size:12px;color:#ff9a9a;margin-bottom:10px;">❌ ${HISTO.erreurSuppr}</div>`:''}
+    ${HISTO.sujet?`<details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:12px;color:#2EC4B6;">Voir l'énoncé</summary><div class="result-content" style="font-size:13px;line-height:1.8;margin-top:8px;">${mdFormat(HISTO.sujet)}</div></details>`:''}
+    ${HISTO.chargeContenu?`<div style="padding:18px;text-align:center;color:#9a9ab8;font-size:13px;"><span class="loading-dots"><span></span><span></span><span></span></span> Ouverture…</div>`
+      :`<div class="result-content" style="font-size:14px;line-height:2;">${mdFormat(HISTO.contenu)}</div>`}
+  </div>`;
 }
 function buildProgress(){
 const sub=S.sub?getCycle()?.subs.find(s=>s.id===S.sub)?.label:'—';
@@ -3207,6 +3354,8 @@ if(S.generated && !S.generated.startsWith('❌') && !S.generated.startsWith('⏳
   trackActivity(isLesson?'cours':'exercice', subjLabel);
   countUsage();
   if(estInvite()) marquerEssaiInvite(); else marquerPremierCours();
+  // « Mes cours » : on garde ce que l'élève voit (le résumé pour le primaire/collège)
+  if(!estInvite()) enregistrerHistorique(isLesson?'cours':'exercice', (isLesson&&needsSummary()&&S.studentSummary)?S.studentSummary:S.generated, S.generated);
 }
 S.loading=false;render();
 }
@@ -3282,6 +3431,7 @@ if(S.correction && !S.correction.startsWith('❌') && !S.correction.startsWith('
   trackActivity('correction', subjLabel, scorePct);
   countUsage();
   if(estInvite()) marquerEssaiInvite(); else marquerPremierCours();
+  if(!estInvite()) enregistrerHistorique('correction', S.correction, S.correction);
 }
 S.loading=false;render();
 }
@@ -3335,7 +3485,7 @@ role_student:"Je suis Élève", role_student_desc:"Faites des exercices adaptés
 role_start:"Commencer →",
 app_cycle:"Cycle scolaire", app_class:"Classe", app_subject:"Matière",
 app_topic:"Thème / Chapitre", app_topic_ph:"Ex: Les fractions, Le présent, La photosynthèse…",
-tab0:"✦ Générer", tab1:"✎ Corriger", tab2:"▲ Progression",
+tab0:"✦ Générer", tab1:"✎ Corriger", tab2:"▲ Progression", tab4:"📚 Mes cours",
 btn_gen:"✦ Générer l'exercice avec l'IA", btn_gen_loading:"Génération en cours…",
 btn_gen_cours:"Générer un Cours", btn_gen_exo:"Générer un Exercice",
 btn_cor:"✎ Corriger avec l'IA", btn_cor_loading:"Correction en cours…",
@@ -3399,7 +3549,7 @@ role_student:"I am a Student", role_student_desc:"Do level-appropriate exercises
 role_start:"Get started →",
 app_cycle:"School cycle", app_class:"Class", app_subject:"Subject",
 app_topic:"Topic / Chapter", app_topic_ph:"E.g. Fractions, Present tense, Photosynthesis…",
-tab0:"✦ Generate", tab1:"✎ Correct", tab2:"▲ Progress",
+tab0:"✦ Generate", tab1:"✎ Correct", tab2:"▲ Progress", tab4:"📚 My lessons",
 btn_gen:"✦ Generate exercise with AI", btn_gen_loading:"Generating…",
 btn_gen_cours:"Generate a Lesson", btn_gen_exo:"Generate an Exercise",
 btn_cor:"✎ Correct with AI", btn_cor_loading:"Correcting…",
