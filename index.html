@@ -50,6 +50,8 @@ window.MathJax={
 const SUPABASE_URL = 'https://lkjijcjogbrzduihewjo.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxramlqY2pvZ2JyemR1aWhld2pvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxODgzNDYsImV4cCI6MjA5ODc2NDM0Nn0.s70kFo3ppI4zI1ezns1SLdILoIHK-0TWM40pImmgp1Q';
 let supa = null;
+// Arrivée par le lien « nouveau mot de passe » reçu par e-mail (repéré avant que Supabase ne nettoie l'adresse)
+const RECUP_MDP_URL = /type=recovery/.test(String(location.hash||'')+String(location.search||''));
 function initSupabase(){
   try{
     if(window.supabase && window.supabase.createClient){
@@ -445,6 +447,7 @@ return false;
           cursor:pointer;font-size:16px;color:#888;user-select:none;" id="pass-eye">👁</span>
       </div>
       <div style="font-size:11.5px;color:#ffd98a;line-height:1.45;margin-top:7px;font-family:'DM Sans',sans-serif;">🔑 Celui que tu as <b>inventé</b> en créant ton compte, <b>pas celui de ton e-mail</b>.</div>
+      <div style="text-align:right;margin-top:9px;font-family:'DM Sans',sans-serif;"><a id="lien-mdp-oublie" onclick="ouvrirMdpOublie('email')" style="color:#FFD700;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:underline;">Mot de passe oublié ?</a></div>
     </div>
 
     
@@ -3986,6 +3989,154 @@ function applyProfileToApp(profile){
   }
 }
 
+// ===== MOT DE PASSE OUBLIÉ : code (ou lien) reçu par e-mail =====
+const MDP={etape:'email',email:'',attente:0,minuteur:null,occupe:false};
+const MDP_WHATSAPP='https://wa.me/2250758405178?text='+encodeURIComponent('Bonjour, j\'ai oublié mon mot de passe Briton Science et je ne reçois pas le code par e-mail.');
+function mdpChamp(id,type,place,auto,extra,css){
+  return '<input id="'+id+'" type="'+type+'" placeholder="'+place+'" autocomplete="'+auto+'" '+(extra||'')
+    +' style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-family:DM Sans,sans-serif;font-size:15px;outline:none;box-sizing:border-box;'+(css||'')+'"'
+    +' onfocus="this.style.borderColor=\'#FFD700\'" onblur="this.style.borderColor=\'rgba(255,215,0,0.15)\'">';
+}
+function mdpEtiquette(t){ return '<div style="font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin:14px 0 7px;font-family:Cinzel,serif;">'+t+'</div>'; }
+function mdpMotDePasse(id,place){
+  return '<div style="position:relative;">'+mdpChamp(id,'password',place,'new-password','','padding-right:42px;')
+    +'<span onclick="mdpVoir(\''+id+'\',this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:16px;color:#888;user-select:none;">👁</span></div>';
+}
+function mdpVoir(id,oeil){ const c=document.getElementById(id); if(!c) return; c.type=c.type==='password'?'text':'password'; if(oeil) oeil.textContent=c.type==='password'?'👁':'🙈'; }
+function mdpBouton(texte,action){
+  return '<button id="mdp-bouton" onclick="'+action+'" style="width:100%;margin-top:18px;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:Cinzel,serif;font-weight:700;font-size:13px;letter-spacing:1px;cursor:pointer;">'+texte+'</button>';
+}
+function mdpDessiner(){
+  let ov=document.getElementById('mdp-overlay');
+  if(!ov){ ov=document.createElement('div'); ov.id='mdp-overlay'; ov.style.cssText='position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#07071a 0%,#0c0c22 60%,#07071a 100%);display:flex;align-items:center;justify-content:center;overflow-y:auto;padding:20px;font-family:DM Sans,sans-serif;'; document.body.appendChild(ov); }
+  const e=MDP.etape;
+  let corps='';
+  if(e==='email'){
+    corps='<div style="font-size:13.5px;color:#e8e8f4;line-height:1.6;">Écris l\'adresse e-mail de ton compte : tu vas recevoir un <b>code</b> pour choisir un nouveau mot de passe.</div>'
+      +mdpEtiquette('Ton adresse e-mail')+mdpChamp('mdp-email','email','votre.email@exemple.com','email','onkeydown="if(event.key===\'Enter\')mdpEnvoyerCode()"')
+      +mdpBouton('📧 Recevoir un code','mdpEnvoyerCode()');
+  } else if(e==='code'){
+    corps='<div style="font-size:13.5px;color:#e8e8f4;line-height:1.6;">Si un compte existe avec <b style="color:#FFD700;">'+escHtml(MDP.email)+'</b>, un e-mail vient de partir. Regarde aussi dans <b>Spam</b> ou <b>Promotions</b>.<br>Tape le <b>code</b> reçu, ou touche simplement le <b>lien</b> dans l\'e-mail.</div>'
+      +mdpEtiquette('Code reçu par e-mail')+mdpChamp('mdp-code','text','Ex : 123456','one-time-code','inputmode="numeric" maxlength="12"','letter-spacing:4px;font-size:18px;')
+      +mdpEtiquette('Ton nouveau mot de passe')+mdpMotDePasse('mdp-pass','6 caractères minimum')
+      +mdpEtiquette('Encore une fois')+mdpMotDePasse('mdp-pass2','Le même mot de passe')
+      +'<div style="font-size:11.5px;color:#ffd98a;margin-top:7px;">🔑 Note-le bien : c\'est celui-là que tu taperas pour te connecter.</div>'
+      +mdpBouton('✦ Changer mon mot de passe','mdpValiderCode()')
+      +'<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:12px;">'
+      +'<a id="mdp-renvoyer" onclick="mdpRenvoyer()" style="color:#FFD700;cursor:pointer;text-decoration:underline;">Renvoyer le code</a>'
+      +'<a href="'+MDP_WHATSAPP+'" target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">Rien reçu ? WhatsApp</a></div>';
+  } else {
+    corps='<div style="font-size:13.5px;color:#e8e8f4;line-height:1.6;">✅ C\'est bien toi. Choisis maintenant ton <b>nouveau mot de passe</b>.</div>'
+      +mdpEtiquette('Ton nouveau mot de passe')+mdpMotDePasse('mdp-pass','6 caractères minimum')
+      +mdpEtiquette('Encore une fois')+mdpMotDePasse('mdp-pass2','Le même mot de passe')
+      +'<div style="font-size:11.5px;color:#ffd98a;margin-top:7px;">🔑 Note-le bien : c\'est celui-là que tu taperas pour te connecter.</div>'
+      +mdpBouton('✦ Enregistrer mon mot de passe','mdpValiderNouveau()');
+  }
+  ov.innerHTML='<div style="width:100%;max-width:420px;margin:auto;background:rgba(255,255,255,0.03);border:1px solid rgba(255,215,0,0.2);border-radius:16px;padding:30px 26px;box-shadow:0 20px 60px rgba(0,0,0,0.6);">'
+    +'<div style="text-align:center;margin-bottom:18px;"><div style="font-size:34px;">🔐</div><div style="font-family:Cinzel,serif;font-size:17px;font-weight:700;color:#FFD700;letter-spacing:1px;margin-top:4px;">'+(e==='nouveau'?'Nouveau mot de passe':'Mot de passe oublié')+'</div></div>'
+    +corps
+    +'<div id="mdp-msg" style="display:none;margin-top:14px;padding:10px 13px;border-radius:9px;font-size:12.5px;line-height:1.55;"></div>'
+    +'<button onclick="fermerMdp()" style="display:block;margin:16px auto 0;background:none;border:none;color:#9999b0;font-size:12px;cursor:pointer;text-decoration:underline;font-family:DM Sans,sans-serif;">'+(e==='nouveau'?'Plus tard':'← Retour à la connexion')+'</button>'
+    +'</div>';
+  ov.style.display='flex';
+  mdpMajRenvoyer();
+}
+function ouvrirMdpOublie(etape){
+  const ov=document.getElementById('mdp-overlay');
+  if(etape==='nouveau' && ov && ov.style.display!=='none' && MDP.etape==='nouveau') return;   // déjà ouvert
+  MDP.etape=etape||'email'; MDP.occupe=false;
+  if(MDP.etape==='email'){ const lu=document.getElementById('login-user'); MDP.email=((lu&&lu.value)||MDP.email||'').trim(); }
+  mdpDessiner();
+  const champ=document.getElementById(MDP.etape==='email'?'mdp-email':MDP.etape==='code'?'mdp-code':'mdp-pass');
+  if(MDP.etape==='email' && champ) champ.value=MDP.email;
+  if(champ){ try{ champ.focus(); }catch(e){} }
+}
+function fermerMdp(){ const ov=document.getElementById('mdp-overlay'); if(ov) ov.style.display='none'; }
+function mdpMessage(texte,genre,html){
+  const m=document.getElementById('mdp-msg'); if(!m) return;
+  const c=genre==='ok'?['rgba(61,220,132,0.1)','rgba(61,220,132,0.4)','#7ef0c0']:genre==='info'?['rgba(255,215,0,0.08)','rgba(255,215,0,0.35)','#FFD700']:['rgba(255,107,107,0.1)','rgba(255,107,107,0.35)','#ff9b9b'];
+  m.style.display='block'; m.style.background=c[0]; m.style.border='1px solid '+c[1]; m.style.color=c[2];
+  if(html) m.innerHTML=texte; else m.textContent=texte;
+}
+function mdpErreur(e){
+  const m=String((e&&e.message)||e||'')+' '+String((e&&e.code)||'');
+  if(/not.?authori[sz]ed/i.test(m)) return {html:true,t:'⚠️ L\'envoi des e-mails n\'est pas encore activé sur Briton Science. <a href="'+MDP_WHATSAPP+'" target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">Écris-nous sur WhatsApp</a> : on t\'aide tout de suite.'};
+  const att=m.match(/after (\d+) second/i);
+  if(att) return {t:'⏳ Attends '+att[1]+' secondes avant de redemander un code.'};
+  if(/rate.?limit|too many/i.test(m)) return {html:true,t:'⏳ Trop de demandes pour le moment. Réessaie dans une heure, ou <a href="'+MDP_WHATSAPP+'" target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">écris-nous sur WhatsApp</a>.'};
+  if(/expired|invalid|otp/i.test(m)) return {t:'❌ Code incorrect ou expiré. Vérifie-le, ou touche « Renvoyer le code ».'};
+  if(/different from the old|same.?password/i.test(m)) return {t:'❌ Choisis un mot de passe différent de l\'ancien.'};
+  if(/at least|weak|short/i.test(m)) return {t:'❌ Mot de passe trop court : au moins 6 caractères.'};
+  if(/fetch|network/i.test(m)) return {t:'⚠️ Pas de connexion internet. Réessaie.'};
+  return {t:'❌ '+m.trim().slice(0,140)};
+}
+function mdpOccupe(oui,texte){
+  MDP.occupe=oui; const b=document.getElementById('mdp-bouton');
+  if(b){ b.disabled=oui; b.style.opacity=oui?'0.6':'1'; b.style.cursor=oui?'wait':'pointer'; }
+  if(oui&&texte) mdpMessage(texte,'info');
+}
+function mdpMotsOk(p1,p2){
+  if(p1.length<6){ mdpMessage('⚠️ Invente un mot de passe d\'au moins 6 caractères (lettres ou chiffres).','err'); return false; }
+  if(p1!==p2){ mdpMessage('⚠️ Les deux mots de passe ne sont pas pareils. Retape-les.','err'); return false; }
+  return true;
+}
+async function mdpEnvoyerCode(renvoi){
+  const champ=document.getElementById('mdp-email');
+  const email=((champ?champ.value:MDP.email)||'').trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ mdpMessage('⚠️ Écris l\'adresse e-mail de ton compte Briton Science.','err'); return; }
+  if(!supa){ mdpMessage('⚠️ Service indisponible, réessaie dans un instant.','err'); return; }
+  if(MDP.occupe) return;
+  mdpOccupe(true,'⏳ Envoi du code…');
+  try{
+    const {error}=await supa.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
+    if(error) throw error;
+    MDP.email=email; MDP.etape='code'; MDP.occupe=false; mdpDessiner();
+    mdpDemarrerAttente(60);
+    if(renvoi) mdpMessage('📧 Nouveau code envoyé.','ok');
+    const c=document.getElementById('mdp-code'); if(c){ try{ c.focus(); }catch(e){} }
+  }catch(e){ const r=mdpErreur(e); mdpMessage(r.t,'err',r.html); }
+  mdpOccupe(false);
+}
+function mdpRenvoyer(){ if(MDP.attente>0) return; mdpEnvoyerCode(true); }
+function mdpDemarrerAttente(s){
+  MDP.attente=s; if(MDP.minuteur) clearInterval(MDP.minuteur);
+  MDP.minuteur=setInterval(()=>{ MDP.attente=Math.max(0,MDP.attente-1); mdpMajRenvoyer(); if(!MDP.attente){ clearInterval(MDP.minuteur); MDP.minuteur=null; } },1000);
+  mdpMajRenvoyer();
+}
+function mdpMajRenvoyer(){
+  const l=document.getElementById('mdp-renvoyer'); if(!l) return;
+  l.textContent=MDP.attente>0?'Renvoyer le code (dans '+MDP.attente+' s)':'Renvoyer le code';
+  l.style.opacity=MDP.attente>0?'0.5':'1'; l.style.cursor=MDP.attente>0?'default':'pointer';
+}
+async function mdpValiderCode(){
+  const code=(document.getElementById('mdp-code')?.value||'').replace(/\s/g,'');
+  const p1=document.getElementById('mdp-pass')?.value||'', p2=document.getElementById('mdp-pass2')?.value||'';
+  if(!/^\d{6,10}$/.test(code)){ mdpMessage('⚠️ Tape le code à chiffres reçu par e-mail (ex. : 123456).','err'); return; }
+  if(!mdpMotsOk(p1,p2) || MDP.occupe) return;
+  mdpOccupe(true,'⏳ Vérification du code…');
+  try{
+    const v=await supa.auth.verifyOtp({email:MDP.email, token:code, type:'recovery'});
+    if(v.error) throw v.error;
+    const u=await supa.auth.updateUser({password:p1});
+    if(u.error) throw u.error;
+    mdpMessage('✅ Mot de passe changé ! Connexion…','ok');
+    const lu=document.getElementById('login-user'), lp=document.getElementById('login-pass');
+    if(lu) lu.value=MDP.email; if(lp) lp.value=p1;
+    setTimeout(()=>{ fermerMdp(); if(MDP.minuteur){ clearInterval(MDP.minuteur); MDP.minuteur=null; } doLogin(); },900);
+  }catch(e){ const r=mdpErreur(e); mdpMessage(r.t,'err',r.html); mdpOccupe(false); }
+}
+async function mdpValiderNouveau(){
+  const p1=document.getElementById('mdp-pass')?.value||'', p2=document.getElementById('mdp-pass2')?.value||'';
+  if(!mdpMotsOk(p1,p2) || MDP.occupe) return;
+  mdpOccupe(true,'⏳ Enregistrement…');
+  try{
+    const u=await supa.auth.updateUser({password:p1});
+    if(u.error) throw u.error;
+    mdpMessage('✅ Mot de passe changé ! Ouverture de ton compte…','ok');
+    setTimeout(()=>{ location.replace(location.origin+location.pathname); },1200);   // recharge sans le code dans l'adresse
+  }catch(e){ const r=mdpErreur(e); mdpMessage(r.t,'err',r.html); mdpOccupe(false); }
+}
+
 // Connexion par email (Supabase)
 async function doLogin(){
   const email = (document.getElementById('login-user')?.value || '').trim().toLowerCase();
@@ -4050,7 +4201,7 @@ async function doLogin(){
           +'<div style="margin-top:8px;color:#e8e8f4;line-height:1.6;font-size:12.5px;">'
           +'• <b>Pas encore de compte ?</b> Ton mot de passe n\'existe pas encore : <a onclick="creerCompteDepuisConnexion()" style="color:#FFD700;font-weight:700;cursor:pointer;text-decoration:underline;">crée ton compte ici</a>.<br>'
           +'• Le mot de passe à mettre est celui que <b>tu as inventé</b> en créant ton compte Briton Science, <b>pas celui de ton e-mail</b>.<br>'
-          +'• Mot de passe oublié ? <a href="https://wa.me/2250758405178?text=Bonjour%2C%20j%27ai%20oubli%C3%A9%20mon%20mot%20de%20passe%20Briton%20Science." target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">Écris-nous sur WhatsApp</a></div>';
+          +'• Mot de passe oublié ? <a onclick="ouvrirMdpOublie(\'email\')" style="color:#FFD700;font-weight:700;cursor:pointer;text-decoration:underline;">Reçois un code par e-mail</a> (ou <a href="https://wa.me/2250758405178?text=Bonjour%2C%20j%27ai%20oubli%C3%A9%20mon%20mot%20de%20passe%20Briton%20Science." target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">écris-nous sur WhatsApp</a>)</div>';
       } else {
         if(/email not confirmed|Email not confirmed/i.test(m)) m='📧 Votre email n\'est pas encore confirmé. Cliquez sur le lien reçu par email, puis reconnectez-vous.';
         err.textContent='❌ '+m;
@@ -4696,6 +4847,8 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   // Cours ouvert depuis Facebook pour être enregistré en PDF
   if(await ouvrirPdfPartage()) return;
   initSupabase();
+  // Lien « nouveau mot de passe » de l'e-mail : demander le nouveau mot de passe
+  if(supa){ try{ supa.auth.onAuthStateChange((ev)=>{ if(ev==='PASSWORD_RECOVERY') setTimeout(()=>ouvrirMdpOublie('nouveau'),0); }); }catch(e){} }
   // 1) PRIORITÉ à une session Supabase active (vrai utilisateur connecté)
   if(supa){
     try{
@@ -4714,6 +4867,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
           if(typeof render==='function') render();
           apresConnexion();
           if(!acc.active && prof.role!=='admin'){ showAccessExpired(); }
+          if(RECUP_MDP_URL) ouvrirMdpOublie('nouveau');
           return;
         }
       }
