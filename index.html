@@ -282,6 +282,47 @@ body.lp-verif #page-home{visibility:hidden}
   body[data-page="home"].lp-barre{padding-bottom:78px}
 }
 </style>
+<style id="paiements-css">
+/* Paiements à vérifier (administrateur) */
+.paie-badge{align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:#ff6b6b;color:#fff;font-size:10px;font-weight:800;vertical-align:1px;}
+.paie-bloc{margin:0 0 20px;padding:14px;border-radius:13px;background:rgba(25,232,156,0.05);border:1px solid rgba(25,232,156,0.28);}
+.paie-titre{display:flex;align-items:center;gap:8px;font-family:'Cinzel',serif;font-size:14px;font-weight:700;color:#19E89C;margin-bottom:10px;}
+.paie-nb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:#ff6b6b;color:#fff;font-family:'DM Sans',sans-serif;font-size:12px;}
+.paie-aide{font-size:12px;line-height:1.6;color:#bfe9d9;margin-bottom:12px;}
+.paie-vide{font-size:12.5px;color:#9fd8c3;padding:6px 0;}
+.paie-erreur{font-size:12px;color:#ff9b9b;background:rgba(255,107,107,0.08);border:1px solid rgba(255,107,107,0.3);border-radius:9px;padding:9px 11px;margin-bottom:10px;}
+.paie-carte{padding:13px 14px;margin-bottom:10px;border-radius:11px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);font-size:12.5px;color:#d8d8ea;}
+.paie-carte.sans{border-color:rgba(255,165,0,0.45);}
+.paie-etiquette{font-size:11px;font-weight:700;color:#ffb347;margin-bottom:6px;}
+.paie-qui{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:6px;}
+.paie-qui b{color:#fff;font-size:13.5px;}
+.paie-qui span{color:#8c8ca8;font-size:11.5px;}
+.paie-ligne{margin:4px 0;line-height:1.5;}
+.paie-ref{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0;padding:8px 10px;border-radius:9px;background:rgba(0,0,0,0.25);}
+.paie-ref span{font-size:10.5px;color:#8c8ca8;text-transform:uppercase;letter-spacing:1px;}
+.paie-ref code{font-family:'DM Mono',monospace;font-size:14px;color:#FFD700;word-break:break-all;}
+.paie-copier{margin-left:auto;padding:4px 10px;border-radius:7px;border:1px solid rgba(255,215,0,0.4);background:transparent;color:#FFD700;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.paie-alerte{margin:6px 0;color:#ffb347;font-size:12px;}
+.paie-wa{display:inline-block;margin:6px 0 2px;padding:4px 10px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;font-size:11.5px;text-decoration:none;}
+.paie-question{margin:10px 0 6px;color:#ffb3b3;font-weight:600;}
+.paie-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+.paie-btn{flex:1;min-width:120px;padding:10px 12px;border-radius:9px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;border:1.5px solid transparent;}
+.paie-btn.oui{background:linear-gradient(135deg,#13a956,#19E89C);color:#04231c;}
+.paie-btn.non{background:rgba(255,107,107,0.12);border-color:rgba(255,107,107,0.6);color:#ff9b9b;}
+.paie-btn.neutre{background:transparent;border-color:rgba(255,255,255,0.2);color:#bbb;}
+.paie-attente{margin-top:10px;color:#FFD700;font-size:12px;}
+.paie-recents{margin-top:6px;font-size:12px;color:#bbb;}
+.paie-recents summary{cursor:pointer;color:#9fd8c3;padding:6px 0;}
+.paie-recent{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,0.06);}
+.paie-recent-qui{flex:1;line-height:1.5;color:#ccc;}
+.paie-recent-qui code{font-family:'DM Mono',monospace;color:#e6c95a;word-break:break-all;}
+.paie-ok{color:#3ddc84;white-space:nowrap;}
+.paie-ko{color:#ff9b9b;white-space:nowrap;}
+.paie-recent-action{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+.paie-mini{padding:4px 9px;border-radius:7px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;border:1px solid rgba(255,255,255,0.2);background:transparent;color:#bbb;}
+.paie-mini.oui{border-color:rgba(61,220,132,0.5);color:#3ddc84;}
+.paie-mini.non{border-color:rgba(255,107,107,0.6);color:#ff9b9b;}
+</style>
 <style id="guide-essai-css">
 /* Parcours guidé de l'essai sans inscription */
 .guide-etapes{display:flex;gap:6px;margin:0 0 14px;}
@@ -2677,7 +2718,11 @@ if(S.forceCycle==='superieur' && !S.cycle) S.cycle='superieur';
 const cycle=getCycle();
 // [libellé, numéro d'onglet] : « Mes cours » porte le n° 4 (le n° 3 reste les statistiques de l'administrateur)
 const tabs=[[t('tab0'),0],[t('tab1'),1],[t('tab4'),4],[t('tab2'),2]];
-if(window.CURRENT_ROLE==='admin') tabs.push(['📊 Statistiques',3]);
+if(window.CURRENT_ROLE==='admin'){
+  // Badge rouge : nombre de paiements à vérifier
+  tabs.push(['📊 Statistiques<span id="badge-paiements" class="paie-badge" style="display:'+(paieNb()?'inline-flex':'none')+';">'+(paieNb()||'')+'</span>',3]);
+  if(!PAIE.charge && !PAIE.enCours) setTimeout(chargerPaiements,0);
+}
 // Cycles visibles selon le rôle :
 // - étudiants université/grande école -> uniquement Supérieur pré-sélectionné, mais accès à tout (recherche)
 // - élèves -> uniquement primaire/collège/lycée (jamais le supérieur)
@@ -3148,6 +3193,132 @@ ${t('prog_tip')}
 </div>
 </div>`;
 }
+// ===== PAIEMENTS À VÉRIFIER (réservé à l'administrateur) =====
+// Chaque paiement Wave déclaré par un élève arrive ici : ✅ Confirmer (trouvé dans l'historique Wave) ou ❌ Refuser (retire l'accès).
+const PAIE={charge:false,enCours:false,erreur:'',absent:false,aVerifier:[],sansPaiement:[],recents:[],confirmer:null,action:null,copie:null,recentsOuverts:false};
+const PAIE_FORMULES={day:'Pass Jour (24 h)',week:'Pass Semaine (7 jours)',month:'Pro Mensuel (30 jours)'};
+function paieFormule(p){ return PAIE_FORMULES[p]||String(p||'—'); }
+function paieDate(v){ if(!v) return '—'; const d=new Date(v); if(isNaN(d)) return '—';
+  const autreAnnee=d.getFullYear()!==new Date().getFullYear();   // l'année n'est écrite que si ce n'est pas l'année en cours
+  return d.toLocaleDateString('fr-FR',autreAnnee?{day:'2-digit',month:'2-digit',year:'numeric'}:{day:'2-digit',month:'2-digit'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); }
+function paieMontant(v){ const n=Number(v); return (v===null||v===undefined||v===''||!isFinite(n))?'montant ?':n.toLocaleString('fr-FR')+' FCFA'; }
+function paieRpcAbsente(e){ const m=String((e&&e.message)||'')+' '+String((e&&e.code)||''); return /PGRST202|42883|Could not find the function|schema cache/i.test(m); }
+function paieNb(){ return PAIE.aVerifier.length+PAIE.sansPaiement.length; }
+function paieListe(l){ return l==='a'?PAIE.aVerifier:l==='r'?PAIE.recents:PAIE.sansPaiement; }
+function majBadgePaiements(){ const b=document.getElementById('badge-paiements'); if(!b) return; const n=paieNb(); b.textContent=n?String(n):''; b.style.display=n?'inline-flex':'none'; }
+async function chargerPaiements(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||PAIE.enCours) return;
+  PAIE.enCours=true;
+  try{
+    const {data,error}=await supa.rpc('admin_paiements_a_verifier');
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):(data||{});
+    PAIE.aVerifier=d.a_verifier||[]; PAIE.sansPaiement=d.sans_paiement||[]; PAIE.recents=d.recents||[];
+    PAIE.absent=false;
+  }catch(e){
+    if(paieRpcAbsente(e)) PAIE.absent=true;
+    else PAIE.erreur=/ACCES_REFUSE/.test(String(e&&e.message))?'Réservé à l\'administrateur.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  PAIE.enCours=false; PAIE.charge=true;
+  majBadgePaiements();
+  if(S.tab===3) render();
+}
+async function deciderPaiement(l,i,decision){
+  const p=paieListe(l)[i]; if(!p||PAIE.action) return;
+  PAIE.action=l+i; PAIE.erreur=''; render();
+  try{
+    const {error}=await supa.rpc('admin_decider_paiement',{p_id:String(p.id),p_decision:decision});
+    if(error) throw error;
+    PAIE.confirmer=null;
+    S.stats=null; S.statsError=''; S.statsLoading=false;   // « Abonnés actifs » change
+  }catch(e){ PAIE.erreur='Erreur : '+String((e&&e.message)||e).slice(0,160); }
+  PAIE.action=null;
+  await chargerPaiements();
+}
+async function deciderAcces(i,decision){
+  const u=PAIE.sansPaiement[i]; if(!u||PAIE.action) return;
+  PAIE.action='s'+i; PAIE.erreur=''; render();
+  try{
+    const {error}=await supa.rpc('admin_decider_acces',{p_user:String(u.user_id),p_decision:decision});
+    if(error) throw error;
+    PAIE.confirmer=null;
+    S.stats=null; S.statsError=''; S.statsLoading=false;
+  }catch(e){ PAIE.erreur='Erreur : '+String((e&&e.message)||e).slice(0,160); }
+  PAIE.action=null;
+  await chargerPaiements();
+}
+function copierReference(l,i){
+  const p=paieListe(l)[i]; if(!p) return;
+  const cle=l+i;
+  const fini=()=>{ PAIE.copie=cle; render(); setTimeout(()=>{ if(PAIE.copie===cle){ PAIE.copie=null; if(S.tab===3) render(); } },1600); };
+  try{ navigator.clipboard.writeText(String(p.reference||'')).then(fini,()=>{}); }catch(e){}
+}
+function paieLienWhatsApp(p){
+  const num=String(p.whatsapp||'').replace(/\D/g,'');
+  const nom=String(p.nom||'').trim();
+  const msg='Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Je ne retrouve pas ton paiement Wave'+(p.reference?' (identifiant '+p.reference+')':'')+' de '+paieMontant(p.montant)
+    +'. Peux-tu m\'envoyer une capture de ton reçu Wave ? Merci 🙂';
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
+}
+function paieQui(p){
+  return `<div class="paie-qui"><b>${escHtml(String(p.nom||'Sans nom'))}</b><span>${escHtml(String(p.email||''))}</span>${p.role?`<span>${escHtml(statsRoleLabel(p.role,p.niveau))}</span>`:''}</div>`;
+}
+function carteAVerifier(p,i){
+  const cle='a'+i, nom=escHtml(String(p.nom||'cet élève'));
+  const acces=p.en_attente?`<span style="color:#f3d77a;">⏳ Accès pas encore ouvert : il s'ouvrira si tu confirmes.</span>`
+    :p.acces_jusqu_au?`🔓 Accès ouvert jusqu'au ${paieDate(p.acces_jusqu_au)}`:'🔒 Accès terminé';
+  const boutons=PAIE.action===cle?`<div class="paie-attente">⏳ Enregistrement…</div>`
+    :PAIE.confirmer===cle?`<div class="paie-question">${p.en_attente?'Refuser ce paiement ?':'Refuser ce paiement et retirer l\'accès de '+nom+' ?'}</div>
+<div class="paie-actions"><button class="paie-btn non" onclick="deciderPaiement('a',${i},'refuser')">${p.en_attente?'Oui, refuser':'Oui, refuser et retirer l\'accès'}</button><button class="paie-btn neutre" onclick="PAIE.confirmer=null;render()">Annuler</button></div>`
+    :`<div class="paie-actions"><button class="paie-btn oui" onclick="deciderPaiement('a',${i},'confirmer')">✅ Confirmer</button><button class="paie-btn non" onclick="PAIE.confirmer='${cle}';render()">❌ Refuser</button></div>`;
+  return `<div class="paie-carte">
+${paieQui(p)}
+<div class="paie-ligne"><b>${escHtml(paieFormule(p.plan))}</b> · ${escHtml(paieMontant(p.montant))} · déclaré le ${paieDate(p.declare_le)}</div>
+<div class="paie-ref"><span>Identifiant Wave</span><code>${escHtml(String(p.reference||'—'))}</code><button class="paie-copier" onclick="copierReference('a',${i})">${PAIE.copie===cle?'✓ Copié':'📋 Copier'}</button></div>
+<div class="paie-ligne">${acces}</div>
+${Number(p.refus)>0?`<div class="paie-alerte">⚠️ Cet élève a déjà ${Number(p.refus)} paiement(s) refusé(s).</div>`:''}
+${p.whatsapp?`<a class="paie-wa" href="${paieLienWhatsApp(p)}" target="_blank" rel="noopener">💬 Lui écrire sur WhatsApp</a>`:''}
+${boutons}
+</div>`;
+}
+function carteSansPaiement(u,i){
+  const cle='s'+i, nom=escHtml(String(u.nom||'ce compte'));
+  const boutons=PAIE.action===cle?`<div class="paie-attente">⏳ Enregistrement…</div>`
+    :PAIE.confirmer===cle?`<div class="paie-question">Retirer l'accès de ${nom} ?</div>
+<div class="paie-actions"><button class="paie-btn non" onclick="deciderAcces(${i},'retirer')">Oui, retirer l'accès</button><button class="paie-btn neutre" onclick="PAIE.confirmer=null;render()">Annuler</button></div>`
+    :`<div class="paie-actions"><button class="paie-btn oui" onclick="deciderAcces(${i},'garder')">✅ Garder l'accès</button><button class="paie-btn non" onclick="PAIE.confirmer='${cle}';render()">❌ Retirer l'accès</button></div>`;
+  return `<div class="paie-carte sans">
+<div class="paie-etiquette">🔓 Accès payant sans paiement enregistré</div>
+${paieQui(u)}
+<div class="paie-ligne"><b>${escHtml(paieFormule(u.plan))}</b> · accès ouvert jusqu'au ${paieDate(u.acces_jusqu_au)}</div>
+${boutons}
+</div>`;
+}
+function ligneRecente(p,i){
+  const cle='r'+i, ok=p.status==='confirmed';
+  const action=PAIE.action===cle?`<span class="paie-attente" style="margin:0;">⏳</span>`
+    :ok?(PAIE.confirmer===cle
+        ?`<button class="paie-mini non" onclick="deciderPaiement('r',${i},'refuser')">Oui, refuser</button><button class="paie-mini" onclick="PAIE.confirmer=null;render()">Annuler</button>`
+        :`<button class="paie-mini" onclick="PAIE.confirmer='${cle}';render()">Refuser</button>`)
+      :`<button class="paie-mini oui" onclick="deciderPaiement('r',${i},'confirmer')">Confirmer quand même</button>`;
+  return `<div class="paie-recent"><span class="${ok?'paie-ok':'paie-ko'}">${ok?'✅ Confirmé':'❌ Refusé'}</span><span class="paie-recent-qui">${escHtml(String(p.nom||p.email||'—'))} · ${escHtml(paieFormule(p.plan))} · ${escHtml(paieMontant(p.montant))}<br><code>${escHtml(String(p.reference||''))}</code> · ${paieDate(p.decide_le||p.declare_le)}</span><span class="paie-recent-action">${action}</span></div>`;
+}
+function buildPaiementsAVerifier(){
+  if(window.CURRENT_ROLE!=='admin') return '';
+  if(!PAIE.charge&&!PAIE.enCours) setTimeout(chargerPaiements,0);
+  const n=paieNb();
+  let h=`<div class="paie-bloc" id="paiements-a-verifier">
+<div class="paie-titre">💳 Paiements à vérifier${n?` <span class="paie-nb">${n}</span>`:''}</div>`;
+  if(PAIE.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour activer cette liste, exécutez « requete-11-paiements.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
+  if(!PAIE.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
+  if(PAIE.erreur) h+=`<div class="paie-erreur">⚠️ ${escHtml(PAIE.erreur)}</div>`;
+  if(!n) h+=`<div class="paie-vide">✅ Aucun paiement à vérifier pour le moment.</div>`;
+  else h+=`<div class="paie-aide">Pour chaque paiement, ouvre ton application <b>Wave</b> (compte marchand) → historique, et cherche l'identifiant. Trouvé avec le bon montant : <b>✅ Confirmer</b>. Introuvable : <b>❌ Refuser</b>, l'accès est retiré tout de suite.</div>`;
+  h+=PAIE.aVerifier.map((p,i)=>carteAVerifier(p,i)).join('');
+  h+=PAIE.sansPaiement.map((u,i)=>carteSansPaiement(u,i)).join('');
+  if(PAIE.recents.length) h+=`<details class="paie-recents"${PAIE.recentsOuverts?' open':''} ontoggle="PAIE.recentsOuverts=this.open"><summary>Dernières décisions (${PAIE.recents.length})</summary>${PAIE.recents.map((p,i)=>ligneRecente(p,i)).join('')}</details>`;
+  return h+'</div>';
+}
 // ===== STATISTIQUES (réservé à l'administrateur) =====
 async function loadStats(){
   S.statsLoading=true; S.statsError='';
@@ -3187,8 +3358,9 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="PAIE.charge=false;PAIE.erreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
+  h+=buildPaiementsAVerifier();
   if(S.statsError) return h+`<div class="tip-box" style="background:rgba(255,107,107,0.08);border:1px solid rgba(255,107,107,0.3);color:#ff9b9b;">⚠️ ${escHtml(S.statsError)}</div></div>`;
   if(!S.stats) return h+`<div style="text-align:center;padding:40px;color:#FFD700;"><span class="loading-dots"><span></span><span></span><span></span></span><div style="font-size:12px;color:#888;margin-top:10px;">Chargement des statistiques…</div></div></div>`;
   const st=S.stats, a=st.aujourdhui||{}, tt=st.totaux||{};
@@ -4483,26 +4655,39 @@ async function submitWavePayment(){
   if(msg){ msg.style.color='#FFD700'; msg.textContent='⏳ Enregistrement…'; }
   try{
     const uid = window.CURRENT_PROFILE.id;
-    // 1) Enregistrer le paiement (statut "pending" : à vérifier par l'admin)
-    await supa.from('payments').insert({
-      user_id: uid, plan: info.plan, amount_fcfa: info.amount,
-      provider:'wave', reference: txid, status:'pending'
-    });
-    // 2) Activer l'accès provisoirement (l'admin confirmera/infirmera ensuite)
-    const expiry = new Date(Date.now()+info.hours*3600*1000).toISOString();
-    await supa.from('profiles').update({ plan:info.plan, plan_expires_at:expiry, updated_at:new Date().toISOString() }).eq('id', uid);
-    // 3) Recharger le profil
+    let enAttente=false;
+    // 1) Déclarer le paiement : le serveur l'enregistre « à vérifier » et ouvre l'accès (requête 11)
+    const rep = await supa.rpc('enregistrer_paiement',{p_reference:txid, p_plan:info.plan, p_montant:Math.round(Number(info.amount)||0)});
+    if(rep.error && !paieRpcAbsente(rep.error)) throw rep.error;
+    if(rep.error){
+      // Ancienne méthode, tant que la requête 11 n'est pas installée dans Supabase
+      await supa.from('payments').insert({ user_id: uid, plan: info.plan, amount_fcfa: info.amount, provider:'wave', reference: txid, status:'pending' });
+      const expiry = new Date(Date.now()+info.hours*3600*1000).toISOString();
+      await supa.from('profiles').update({ plan:info.plan, plan_expires_at:expiry, updated_at:new Date().toISOString() }).eq('id', uid);
+    } else {
+      const d=(typeof rep.data==='string')?JSON.parse(rep.data):(rep.data||{});
+      enAttente=!!d.en_attente;   // un paiement de cet élève a déjà été refusé : l'accès attend la vérification
+    }
+    // 2) Recharger le profil
     const {data:prof}=await supa.from('profiles').select('*').eq('id',uid).maybeSingle();
     if(prof) applyProfileToApp(prof);
-    if(msg){ msg.style.color='#19E89C'; msg.textContent='✅ Activé !'; }
+    if(msg){ msg.style.color='#19E89C'; msg.textContent=enAttente?'✅ Paiement enregistré':'✅ Activé !'; }
     setTimeout(()=>{
       const ov=document.getElementById('wave-pay-overlay'); if(ov) ov.style.display='none';
-      const ex=document.getElementById('access-expired-overlay'); if(ex) ex.style.display='none';
+      if(!enAttente){ const ex=document.getElementById('access-expired-overlay'); if(ex) ex.style.display='none'; }
       if(typeof render==='function') render();
-      alert('✅ Votre formule « '+info.label+' » est activée !\n\nMerci. Votre paiement sera vérifié par l\'administration.');
+      alert(enAttente
+        ? '✅ Paiement enregistré !\n\nTa formule « '+info.label+' » s\'ouvrira dès que ton paiement Wave aura été vérifié.'
+        : '✅ Votre formule « '+info.label+' » est activée !\n\nMerci. Votre paiement sera vérifié par l\'administration.');
     },800);
   }catch(e){
-    if(msg){ msg.style.color='#ff9999'; msg.textContent='Erreur : '+e.message; }
+    const m=String((e&&e.message)||e||'');
+    const txt=/REFERENCE_DEJA_UTILISEE/.test(m)?'Cet identifiant de transaction a déjà été utilisé. Vérifie-le sur ton reçu Wave.'
+      :/REFERENCE_INVALIDE/.test(m)?'Veuillez saisir un identifiant de transaction valide.'
+      :/TROP_DE_PAIEMENTS/.test(m)?'Tu as déjà plusieurs paiements en attente de vérification. Écris-nous sur WhatsApp.'
+      :/COMPTE_REQUIS|NON_CONNECTE/.test(m)?'Connecte-toi à ton compte pour valider ton paiement.'
+      :'Erreur : '+m.slice(0,140);
+    if(msg){ msg.style.color='#ff9999'; msg.textContent=txt; }
   }
 }
 
