@@ -100,8 +100,9 @@ const TRIAL_DAYS = 3;                 // durée de l'essai gratuit, en jours (d�
 const TRIAL_DAILY_LIMIT = 4;          // cours / exercices / corrections par jour pendant l'essai
 const PAID_DAILY_LIMIT = {base:5, avance:8, teacher:15}; // limite par jour avec une formule payante
 const STUDENT_PRICES = {              // tarifs élèves et étudiants (FCFA)
-  base:   {day:150, week:500, month:1500},  // Primaire et Collège
-  avance: {day:200, week:700, month:2000}   // Lycée et Supérieur
+  base:      {day:150, week:500,  month:1500},  // Primaire et Collège
+  avance:    {day:200, week:700,  month:2000},  // Lycée
+  superieur: {day:500, week:1500, month:3000}   // Étudiants du Supérieur (université, grande école, BTS)
 };
 const DEFAULT_MODEL = 'claude-sonnet-5-5';  // modèle IA utilisé pour tous les utilisateurs
 const TEST_MODELS = {'claude-sonnet-5-5':'Sonnet 5.5 (actuel)','claude-sonnet-4-6':'Sonnet 4.6 (ancien)','claude-haiku-5-5':'Haiku 5.5 (économique)'};
@@ -4962,10 +4963,12 @@ const WAVE_LINKS = {
 const WAVE_NUMBER = '+225 0700000000'; // Votre numéro Wave (paiement manuel de secours)
 
 // Renvoie la formule applicable : tarif ENSEIGNANT selon son niveau, ou formule élève/étudiant sélectionnée
-// Grille de prix selon le niveau de l'élève : Primaire/Collège = base ; Lycée/Supérieur = avancé
+// Grille de prix selon le niveau : Primaire/Collège = base ; Lycée = avancé ; Supérieur = étudiants
 function studentGrid(){
   const lvl=(window.CURRENT_PROFILE&&window.CURRENT_PROFILE.niveau)||S.eduLevel||'';
-  return (lvl==='primaire'||lvl==='college') ? STUDENT_PRICES.base : STUDENT_PRICES.avance;
+  if(lvl==='primaire'||lvl==='college') return STUDENT_PRICES.base;
+  if(lvl==='superieur') return STUDENT_PRICES.superieur;
+  return STUDENT_PRICES.avance;
 }
 function currentPlanInfo(){
   if(window.CURRENT_ROLE==='teacher' && !window.WAVE_TEST_MODE){
