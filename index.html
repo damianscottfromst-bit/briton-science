@@ -3444,6 +3444,16 @@ async function offrirEssai(id){
   }
   FICHE.offreEnCours=null; render();
 }
+// Écrire un e-mail dans Gmail (nouvel onglet), sans passer par la fenêtre Windows « choisir une application »
+function ficheLienGmail(email, sujet, corps){
+  return 'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(String(email||''))
+    +(sujet?'&su='+encodeURIComponent(sujet):'')+(corps?'&body='+encodeURIComponent(corps):'');
+}
+function ficheCopierMessage(id){
+  const u=FICHE.liste.find(x=>x.id===id); if(!u||!FICHE.info) return;
+  const fini=()=>{ FICHE.copie=id; render(); setTimeout(()=>{ if(FICHE.copie===id){ FICHE.copie=null; if(S.tab===3) render(); } },1800); };
+  try{ navigator.clipboard.writeText(ficheMessageOffert(u,FICHE.info.fin)).then(fini,()=>{}); }catch(e){}
+}
 function ficheMessageOffert(u,fin){
   const nom=String(u.nom||'').trim();
   return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science 🙂 Je viens de t\'offrir 3 jours d\'essai gratuit (jusqu\'au '+paieDate(fin)+'). '
@@ -3454,8 +3464,9 @@ function ficheBlocOffre(u){
   if(FICHE.info&&FICHE.info.id===id){
     const msg=ficheMessageOffert(u,FICHE.info.fin);
     const wa=u.whatsapp?`<a class="fiche-btn wa" href="https://wa.me/${String(u.whatsapp).replace(/\D/g,'')}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Le prévenir sur WhatsApp</a>`:'';
-    const ml=u.email?`<a class="fiche-btn" href="mailto:${ficheAttr(u.email)}?subject=${encodeURIComponent('Briton Science : 3 jours offerts')}&body=${encodeURIComponent(msg)}">✉️ Le prévenir par e-mail</a>`:'';
-    return `<div class="fiche-info">✅ 3 jours offerts à ${nom}, jusqu'au ${paieDate(FICHE.info.fin)}. Il doit ouvrir briton-science.com ou recharger la page.<div class="fiche-actions">${wa}${ml}</div></div>`;
+    const ml=u.email?`<a class="fiche-btn" href="${ficheAttr(ficheLienGmail(u.email,'Briton Science : 3 jours offerts',msg))}" target="_blank" rel="noopener">✉️ Le prévenir par Gmail</a>`:'';
+    const cp=`<button class="fiche-btn" onclick="ficheCopierMessage('${id}')">${FICHE.copie===id?'✓ Message copié':'📋 Copier le message'}</button>`;
+    return `<div class="fiche-info">✅ 3 jours offerts à ${nom}, jusqu'au ${paieDate(FICHE.info.fin)}. Il doit ouvrir briton-science.com ou recharger la page.<div class="fiche-actions">${wa}${ml}${cp}</div></div>`;
   }
   const c=ficheStatut(u).code;
   if(!['refuse','fini','attente'].includes(c)) return '';
@@ -3547,7 +3558,7 @@ function carteInscrit(u){
   const st=ficheStatut(u), ouvert=FICHE.ouvert===id;
   const dec=[u.classe,u.filiere?'filière '+u.filiere:''].filter(Boolean).join(' · ');
   const gen=Number(u.generations)||0, auj=Number(u.generations_aujourdhui)||0, gardes=Number(u.gardes)||0;
-  const mail=u.email?`<a class="fiche-btn" href="mailto:${ficheAttr(u.email)}">✉️ E-mail</a>`:'';
+  const mail=u.email?`<a class="fiche-btn" href="${ficheAttr(ficheLienGmail(u.email,'Briton Science','Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science 🙂 '))}" target="_blank" rel="noopener">✉️ E-mail</a>`:'';
   return `<div class="fiche-carte${ouvert?' ouverte':''}">
 <div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
