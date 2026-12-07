@@ -52,6 +52,31 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 let supa = null;
 // Arrivée par le lien « nouveau mot de passe » reçu par e-mail (repéré avant que Supabase ne nettoie l'adresse)
 const RECUP_MDP_URL = /type=recovery/.test(String(location.hash||'')+String(location.search||''));
+// ===== D'où vient le visiteur (pour comparer TikTok et Facebook, requête 16) =====
+const SOURCES_LIB={tiktok:'TikTok',facebook:'Facebook',whatsapp:'WhatsApp',ami:'Un ami / la famille',ecole:'Un enseignant / l\'école',autre:'Autre',inconnu:'Pas encore répondu'};
+function sourceDetecteeMaintenant(){
+  try{
+    const q=new URLSearchParams(location.search||'');
+    const s=String(q.get('src')||q.get('utm_source')||'').toLowerCase().trim();
+    if(s.includes('tiktok')||q.has('ttclid')) return 'tiktok';
+    if(s.includes('facebook')||s==='fb'||s.includes('instagram')||s==='ig'||q.has('fbclid')) return 'facebook';
+    if(s.includes('whatsapp')||s==='wa') return 'whatsapp';
+  }catch(e){}
+  const ua=String((typeof navigator!=='undefined'&&navigator.userAgent)||'');
+  if(/musical_ly|BytedanceWebview|TikTok|trill_/i.test(ua)) return 'tiktok';     // navigateur intégré de TikTok
+  if(/FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram/i.test(ua)) return 'facebook';       // navigateur intégré de Facebook / Instagram
+  return null;
+}
+// Dernière source détectée sur cet appareil (gardée 30 jours) : sert le jour où la personne crée son compte
+const SOURCE_AUTO=(function(){
+  const maintenant=sourceDetecteeMaintenant();
+  try{
+    if(maintenant){ localStorage.setItem('bs_source_auto', JSON.stringify({s:maintenant,t:Date.now()})); return maintenant; }
+    const x=JSON.parse(localStorage.getItem('bs_source_auto')||'null');
+    if(x && ['tiktok','facebook','whatsapp'].includes(x.s) && Date.now()-Number(x.t)<30*864e5) return x.s;
+  }catch(e){}
+  return maintenant;
+})();
 function initSupabase(){
   try{
     if(window.supabase && window.supabase.createClient){
@@ -335,6 +360,20 @@ body.lp-verif #page-home{visibility:hidden}
 .fiche-bloc{margin:0 0 20px;padding:14px;border-radius:13px;background:rgba(108,99,255,0.06);border:1px solid rgba(108,99,255,0.3);}
 .fiche-titre{display:flex;align-items:center;gap:8px;font-family:'Cinzel',serif;font-size:14px;font-weight:700;color:#b9b2ff;margin-bottom:10px;}
 .fiche-nb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:#6C63FF;color:#fff;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:800;}
+.ggb-btn{padding:8px 14px;border-radius:18px;background:rgba(77,166,255,0.1);border:1px solid rgba(77,166,255,0.45);color:#8cc8ff;font-size:12.5px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.ggb-btn:disabled{opacity:.6;cursor:default;}
+.source-choix{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;}
+.source-btn{padding:9px 13px;border-radius:20px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.35);color:#FFD700;font-size:13px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.source-btn:disabled{opacity:.5;cursor:default;}
+.src-table-wrap{overflow-x:auto;border:1px solid rgba(255,255,255,0.06);border-radius:11px;margin-top:6px;}
+.src-table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:700px;}
+.src-table th{background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;padding:8px 6px;font-weight:700;white-space:nowrap;}
+.src-table td{padding:7px 6px;border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;white-space:nowrap;}
+.src-nom{color:#fff;}
+.src-detecte{font-size:10.5px;color:#8fe6de;}
+.src-depense{width:70px;padding:6px 8px;border-radius:7px;background:#15152e;border:1px solid rgba(255,215,0,0.3);color:#fff;font-size:12.5px;}
+.src-note{margin-top:9px;line-height:1.55;font-size:11.5px;}
+.src-select{padding:7px 9px;border-radius:7px;background:#15152e;border:1px solid rgba(108,99,255,0.4);color:#fff;font-size:13px;}
 .fiche-recherche{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;background:#15152e;border:1.5px solid rgba(108,99,255,0.35);color:#fff;font-size:14px;outline:none;margin-bottom:9px;}
 .fiche-filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
 .fiche-filtre{padding:6px 10px;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#c8c8dc;font-size:11.5px;cursor:pointer;font-family:'DM Sans',sans-serif;}
@@ -700,6 +739,19 @@ return false;
         <input id="reg-idPhoto" type="file" accept="image/*,application/pdf,.pdf" onchange="regPhotoSelected()" style="width:100%;padding:10px;border-radius:9px;background:#15152e;border:1.5px solid rgba(255,215,0,0.15);color:#ffffff;font-size:12px;outline:none;">
         <div id="reg-photo-preview" style="display:none;margin-top:10px;text-align:center;"></div>
         <div style="font-size:11px;color:#7ec8ff;margin-top:10px;line-height:1.5;background:rgba(90,170,255,0.1);border:1px solid rgba(90,170,255,0.25);border-radius:8px;padding:9px 12px;">📸 Ajoutez une photo nette ou un PDF de votre pièce. Vous aurez un accès immédiat. Votre pièce sera vérifiée par l'administration ; tout document non conforme entraînera la suspension du compte.</div>
+      </div>
+
+      <div id="reg-sourceBlock" style="margin-top:14px;">
+        <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Comment avez-vous connu Briton Science ?</label>
+        <select id="reg-source" style="width:100%;padding:12px 14px;border-radius:9px;background:#15152e;border:1.5px solid rgba(255,215,0,0.15);color:#ffffff;font-size:14px;outline:none;">
+          <option value="">— Choisir une réponse —</option>
+          <option value="tiktok">TikTok</option>
+          <option value="facebook">Facebook</option>
+          <option value="whatsapp">WhatsApp (message ou groupe)</option>
+          <option value="ami">Un ami, un camarade ou la famille</option>
+          <option value="ecole">Un enseignant ou l'école</option>
+          <option value="autre">Autre</option>
+        </select>
       </div>
 
       <div id="reg-error" style="display:none;margin-top:14px;padding:10px 14px;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.3);border-radius:8px;font-size:12px;color:#ff8888;text-align:center;"></div>
@@ -1131,7 +1183,7 @@ function majNav(){
   try{ if(c && typeof deferredPrompt!=='undefined' && deferredPrompt){ const b=document.getElementById('pwa-banner'); if(b && !b.dataset.vu){ b.dataset.vu='1'; setTimeout(()=>{ b.style.display='flex'; },2500); } } }catch(e){}
 }
 function finVerifSession(){ document.body.classList.remove('lp-verif'); majNav(); }
-function apresConnexion(){ showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
+function apresConnexion(){ if(typeof synchroniserSource==='function') setTimeout(synchroniserSource,800); showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
 window.addEventListener('scroll', majBarreAccueil, {passive:true});
 // Session déjà enregistrée sur cet appareil ? On cache l'accueil le temps de la vérifier (pas de clignotement)
 try{ if(Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))) document.body.classList.add('lp-verif'); }catch(e){}
@@ -1789,17 +1841,37 @@ return _ggbPromesse;
 }
 // Si GeoGebra ne se charge pas (réseau faible), on affiche à la place la courbe précise (SVG)
 function grapheSecours(){
-document.querySelectorAll('.ggb-holder:not([data-ggb-done])').forEach(h=>{
-const wrap=h.closest('.ggb-wrap');const pr=wrap&&wrap.querySelector('.ggb-print');
-if(pr&&pr.innerHTML){h.setAttribute('data-ggb-done','svg');h.style.minHeight='0';h.style.border='none';h.style.background='transparent';h.innerHTML=pr.innerHTML;}
-});
+document.querySelectorAll('.ggb-holder[data-ggb-voulu="1"]:not([data-ggb-done])').forEach(h=>geogebraEchec(h,'GeoGebra est injoignable pour le moment : la courbe reste affichée en image.'));
+}
+// La courbe précise (image) s'affiche toujours tout de suite, même avec une connexion faible.
+// GeoGebra (lourd) ne se télécharge que si l'élève touche « Zoomer / déplacer la courbe ».
+function ouvrirGeoGebra(id){
+const h=document.getElementById(id);if(!h||h.getAttribute('data-ggb-voulu')==='1')return;
+const wrap=h.closest('.ggb-wrap'),btn=wrap&&wrap.querySelector('.ggb-btn');
+h.setAttribute('data-ggb-voulu','1');h.style.display='block';
+h.innerHTML='<div style="color:#666;font-size:13px;text-align:center;padding:40px 10px;">⏳ Chargement du graphique interactif…</div>';
+if(btn){btn.disabled=true;btn.textContent='⏳ Chargement…';}
+setTimeout(()=>{if(h.getAttribute('data-ggb-pret')!=='1')geogebraEchec(h,'Connexion trop lente : la courbe reste affichée en image.');},30000);
+renderGeoGebra();
+}
+function geogebraPret(h){
+if(h.getAttribute('data-ggb-voulu')!=='1'||h.style.display==='none')return;
+h.setAttribute('data-ggb-pret','1');
+const wrap=h.closest('.ggb-wrap');if(!wrap)return;
+const sv=wrap.querySelector('.ggb-svg');if(sv)sv.style.display='none';
+const ac=wrap.querySelector('.ggb-actions');if(ac)ac.innerHTML='<div style="font-size:10.5px;color:#888;">📈 Graphique interactif GeoGebra — déplacez, zoomez</div>';
+}
+function geogebraEchec(h,msg){
+if(h.getAttribute('data-ggb-pret')==='1')return;
+h.style.display='none';h.innerHTML='';h.removeAttribute('data-ggb-voulu');h.removeAttribute('data-ggb-done');
+const wrap=h.closest('.ggb-wrap'),ac=wrap&&wrap.querySelector('.ggb-actions');
+if(ac)ac.innerHTML='<div style="font-size:11px;color:#c9a06a;">⚠️ '+msg+'</div>';
 }
 function renderGeoGebra(){
-if(typeof GGBApplet==='undefined'){
-if(document.querySelector('.ggb-holder:not([data-ggb-done])'))chargerGeoGebra().then(renderGeoGebra).catch(grapheSecours);
-return;
-}
-const holders=document.querySelectorAll('.ggb-holder:not([data-ggb-done])');
+const SEL='.ggb-holder[data-ggb-voulu="1"]:not([data-ggb-done])';
+if(!document.querySelector(SEL))return;
+if(typeof GGBApplet==='undefined'){chargerGeoGebra().then(renderGeoGebra).catch(grapheSecours);return;}
+const holders=document.querySelectorAll(SEL);
 holders.forEach(holder=>{
 const id=holder.id;
 const key=holder.getAttribute('data-key');
@@ -1816,6 +1888,7 @@ showResetIcon:true,enableLabelDrags:false,enableShiftDragZoom:true,
 showZoomButtons:true,
 appletOnLoad:function(api){
 try{
+geogebraPret(holder);
 window.GGB_APPLETS[id]=api;
 api.setCoordSystem(view.xmin,view.xmax,view.ymin,view.ymax);
 cmds.forEach(c=>{
@@ -1831,13 +1904,20 @@ if(c.point){api.setPointSize(c.name,4);api.setLabelVisible(c.name,true);}
 }
 };
 try{const applet=new GGBApplet(params,true);applet.inject(id);}
-catch(e){holder.innerHTML='<div style="color:#888;font-size:12px;text-align:center;padding:20px;">Graphique interactif indisponible</div>';}
+catch(e){geogebraEchec(holder,'Graphique interactif indisponible : la courbe reste affichée en image.');}
 });
 }
 // ===== MOTEUR DE TRACÉ DE COURBES (calcul précis en JS) =====
 // Évalue une expression mathématique en x (sécurisé, sans eval direct)
 function makeMathFn(expr){
-let e=expr.trim();
+let e=String(expr||'').trim();
+// Écritures fréquentes de l'IA : « f(x) = … » ou « y = … », signe moins typographique, ², ×, virgule décimale
+e=e.replace(/^\s*(?:[fghk]\s*\(\s*x\s*\)|y)\s*=\s*/i,'');
+e=e.replace(/[−–—]/g,'-').replace(/[×·]/g,'*').replace(/÷/g,'/').replace(/²/g,'^2').replace(/³/g,'^3');
+e=e.replace(/(\d),(\d)/g,'$1.$2');
+e=e.replace(/\bx\s*\(/g,'x*(');
+// « -x^2 » : en JavaScript, un moins devant une puissance est interdit → « -1*x^2 »
+e=e.replace(/(^|\()\s*-\s*(?=[\w(.])/g,'$1-1*');
 // Conversions courantes vers JavaScript
 e=e.replace(/\^/g,'**');
 e=e.replace(/(\d)([a-zA-Z(])/g,'$1*$2'); // 2x -> 2*x, 3( -> 3*(
@@ -1899,7 +1979,8 @@ return d;
 }
 let svg=`<svg viewBox="0 0 ${W} ${H}" style="max-width:100%;height:auto;display:block;margin:18px auto;background:#fff;border-radius:12px;padding:8px;box-shadow:0 6px 20px rgba(0,0,0,0.35);">`;
 // Grille légère
-svg+=`<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#222"/></marker></defs>`;
+const cid='bsclip'+((window.GGB_COUNTER||0)+1)+'_'+Math.floor(Math.random()*1e6);
+svg+=`<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#222"/></marker><clipPath id="${cid}"><rect x="${pad}" y="${pad}" width="${W-2*pad}" height="${H-2*pad}"/></clipPath></defs>`;
 for(let gx=Math.ceil(xmin);gx<=xmax;gx++){if(gx===0)continue;svg+=`<line x1="${sx(gx)}" y1="${pad}" x2="${sx(gx)}" y2="${H-pad}" stroke="#eef" stroke-width="1"/>`;}
 for(let gy=Math.ceil(ymin);gy<=ymax;gy++){if(gy===0)continue;svg+=`<line x1="${pad}" y1="${sy(gy)}" x2="${W-pad}" y2="${sy(gy)}" stroke="#eef" stroke-width="1"/>`;}
 // Asymptotes (rouge vif) — supporte "x=2", "y=3", ou expression
@@ -1907,13 +1988,13 @@ asymptotes.forEach(a=>{
 let m;
 if(m=a.match(/x\s*=\s*(-?[\d.]+)/i)){const xv=parseFloat(m[1]);svg+=`<line x1="${sx(xv)}" y1="${pad}" x2="${sx(xv)}" y2="${H-pad}" stroke="#FF1E1E" stroke-width="2" stroke-dasharray="7,5"/>`;}
 else if(m=a.match(/y\s*=\s*(-?[\d.]+)\s*$/i)){const yv=parseFloat(m[1]);svg+=`<line x1="${pad}" y1="${sy(yv)}" x2="${W-pad}" y2="${sy(yv)}" stroke="#FF1E1E" stroke-width="2" stroke-dasharray="7,5"/>`;}
-else{const expr=a.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path d="${d}" fill="none" stroke="#FF1E1E" stroke-width="2" stroke-dasharray="7,5"/>`;}
+else{const expr=a.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="#FF1E1E" stroke-width="2" stroke-dasharray="7,5"/>`;}
 });
 // Branches paraboliques (rose)
-parabolic.forEach(p=>{const expr=p.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path d="${d}" fill="none" stroke="#FF6EC7" stroke-width="2" stroke-dasharray="3,4"/>`;});
+parabolic.forEach(p=>{const expr=p.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="#FF6EC7" stroke-width="2" stroke-dasharray="3,4"/>`;});
 // Droites & tangentes (vert clair)
-tangents.forEach(tg=>{const expr=tg.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path d="${d}" fill="none" stroke="#5BE37D" stroke-width="2.2" stroke-dasharray="6,4"/>`;});
-lines.forEach(l=>{let m;if(m=l.match(/x\s*=\s*(-?[\d.]+)/i)){const xv=parseFloat(m[1]);svg+=`<line x1="${sx(xv)}" y1="${pad}" x2="${sx(xv)}" y2="${H-pad}" stroke="#888" stroke-width="1.8"/>`;}else{const expr=l.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path d="${d}" fill="none" stroke="#888" stroke-width="1.8"/>`;}});
+tangents.forEach(tg=>{const expr=tg.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="#5BE37D" stroke-width="2.2" stroke-dasharray="6,4"/>`;});
+lines.forEach(l=>{let m;if(m=l.match(/x\s*=\s*(-?[\d.]+)/i)){const xv=parseFloat(m[1]);svg+=`<line x1="${sx(xv)}" y1="${pad}" x2="${sx(xv)}" y2="${H-pad}" stroke="#888" stroke-width="1.8"/>`;}else{const expr=l.replace(/^y\s*=\s*/i,'');const d=pathFor(expr);if(d)svg+=`<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="#888" stroke-width="1.8"/>`;}});
 // Axes
 svg+=`<line x1="${pad}" y1="${sy(0)}" x2="${W-pad}" y2="${sy(0)}" stroke="#222" stroke-width="1.6" marker-end="url(#ah)"/>`;
 svg+=`<line x1="${sx(0)}" y1="${H-pad}" x2="${sx(0)}" y2="${pad}" stroke="#222" stroke-width="1.6" marker-end="url(#ah)"/>`;
@@ -1924,7 +2005,9 @@ svg+=`<text x="${sx(0)-12}" y="${sy(0)+14}" font-size="12" fill="#222">O</text>`
 for(let gx=Math.ceil(xmin);gx<=xmax;gx++){if(gx===0)continue;svg+=`<line x1="${sx(gx)}" y1="${sy(0)-4}" x2="${sx(gx)}" y2="${sy(0)+4}" stroke="#222"/><text x="${sx(gx)-3}" y="${sy(0)+16}" font-size="10" fill="#444">${gx}</text>`;}
 for(let gy=Math.ceil(ymin);gy<=ymax;gy++){if(gy===0)continue;svg+=`<line x1="${sx(0)-4}" y1="${sy(gy)}" x2="${sx(0)+4}" y2="${sy(gy)}" stroke="#222"/><text x="${sx(0)+7}" y="${sy(gy)+3}" font-size="10" fill="#444">${gy}</text>`;}
 // Courbe principale (bleu ciel)
-curves.forEach(c=>{const d=pathFor(c.expr);if(d)svg+=`<path d="${d}" fill="none" stroke="${c.color}" stroke-width="${c.w}" stroke-linejoin="round" stroke-linecap="round"/>`;});
+let traces=0;
+curves.forEach(c=>{const d=pathFor(c.expr);if(d)traces++;if(d)svg+=`<path clip-path="url(#${cid})" d="${d}" fill="none" stroke="${c.color}" stroke-width="${c.w}" stroke-linejoin="round" stroke-linecap="round"/>`;});
+if(curves.length&&!traces)svg+=`<text x="${W/2}" y="${pad+24}" text-anchor="middle" font-size="13" fill="#b00020">Courbe non tracée : expression non reconnue</text>`;
 // Points particuliers
 points.forEach(p=>{if(!inY(p.y))return;svg+=`<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="3.5" fill="#222"/>`;if(p.label)svg+=`<text x="${sx(p.x)+6}" y="${sy(p.y)-6}" font-size="11" fill="#222">${p.label.replace(/</g,'')}</text>`;});
 // Légende
@@ -1940,8 +2023,9 @@ const key='ggbplot_'+window.GGB_COUNTER;window.GGB_PLOTS[key]=spec;
 const holderId='ggb_'+window.GGB_COUNTER;
 // .ggb-screen : visible à l'écran (GeoGebra) ; .ggb-print : visible seulement à l'impression/export (SVG précis)
 const block='<div class="ggb-wrap" style="margin:18px auto;max-width:640px;">'
-+'<div class="ggb-screen"><div class="ggb-holder" id="'+holderId+'" data-key="'+key+'" style="min-height:420px;border:1px solid rgba(255,255,255,0.12);border-radius:12px;overflow:hidden;background:#fff;"></div>'
-+'<div style="text-align:center;font-size:10.5px;color:#888;margin-top:5px;">📈 Graphique interactif GeoGebra — déplacez, zoomez</div></div><!--/ggb-screen-->'
++'<div class="ggb-screen"><div class="ggb-svg">'+svg+'</div>'
++'<div class="ggb-holder" id="'+holderId+'" data-key="'+key+'" style="display:none;min-height:420px;border:1px solid rgba(255,255,255,0.12);border-radius:12px;overflow:hidden;background:#fff;"></div>'
++'<div class="ggb-actions" style="text-align:center;margin-top:4px;"><button type="button" class="ggb-btn" onclick="ouvrirGeoGebra(\''+holderId+'\')">🔍 Zoomer / déplacer la courbe</button></div></div><!--/ggb-screen-->'
 +'<div class="ggb-print" style="display:none;">'+svg+'</div><!--/ggb-print-->'
 +'</div><!--/ggb-wrap-->';
 return block;
@@ -1965,191 +2049,214 @@ signes.push(t);
 });
 return {signes,zeros};
 }
-function renderVarTable(spec){
-try{
+// Analyse un bloc [[VAR:]] (utilisée pour l'écran, le PDF et Word).
+// Valeur interdite (asymptote verticale) : « || » dans la ligne f'(x) et/ou f(x) ;
+// dans f(x), la limite à gauche est écrite juste avant || et la limite à droite juste après.
+//   x: -∞ | 1 | +∞
+//   f'(x): | - || - |
+//   f(x): 1 | ↘ | -∞ || +∞ | ↘ | 1
+function analyserVar(spec){
 const sym=s=>(s||'').trim()
 .replace(/\\?searrow/gi,'↘').replace(/\\?nearrow/gi,'↗')
 .replace(/\+\s*inf(ini|ty)?/gi,'+∞').replace(/-\s*inf(ini|ty)?/gi,'−∞').replace(/\binf(ini|ty)?\b/gi,'∞')
 .replace(/\bracine\(([^)]+)\)/gi,'√($1)').replace(/\bsqrt\(([^)]+)\)/gi,'√($1)')
 .replace(/\bpi\b/gi,'π');
-// Parser les lignes
-let xRow=null,signRow=null,varRow=null,dname="f '(x)",fname='f(x)';
-spec.split(/\n/).forEach(raw=>{
+let xRow=null,signRaw=null,varRaw=null,dname="f '(x)",fname='f(x)';
+String(spec||'').split(/\n/).forEach(raw=>{
 const ln=raw.trim();if(!ln)return;
 const m=ln.match(/^([^:]+):\s*(.*)$/);if(!m)return;
-const label=m[1].trim();const val=m[2];
-if(/^x$/i.test(label)){xRow=val.split('|').map(c=>sym(c));return;}
-if(/'|signe|d[ée]riv/i.test(label)){signRow=val.split('|').map(c=>sym(c));dname=label.replace(/\s+/g,' ');return;}
-if(/^(f|g|h|fonction|var)/i.test(label)){varRow=val.split('|').map(c=>sym(c));fname=label.replace(/\s+/g,' ');return;}
+const label=m[1].trim(),val=m[2].replace(/[‖║]/g,'||');
+if(/^x$/i.test(label)){xRow=val.split('|').map(sym).filter(c=>c!=='');return;}
+if(/'|signe|d[ée]riv/i.test(label)){signRaw=val;dname=label.replace(/\s+/g,' ');return;}
+if(/^(f|g|h|fonction|var)/i.test(label)){varRaw=val;fname=label.replace(/\s+/g,' ');return;}
 });
-if(!xRow)return '';
-// Nettoyer xRow (retirer cellules vides en bordure issues de | de début/fin)
-xRow=xRow.filter((c,i)=>!(c===''&&(i===0||i===xRow.length-1)));
-const n=xRow.length; // nombre de valeurs remarquables (colonnes de bornes)
-if(n<2)return '';
+if(!xRow||xRow.length<2)return null;
+const n=xRow.length,DB=/\|\s*\|/;
+const interdits=new Set();let signs=[],zeros=null;
+if(signRaw!==null){
+const parts=signRaw.split(DB);let base=0;
+parts.forEach((seg,k)=>{
+const lu=lireSignes(seg.split('|').map(sym));
+if(lu.zeros){zeros=zeros||new Set();lu.zeros.forEach(z=>zeros.add(base+z));}
+signs=signs.concat(lu.signes);base+=lu.signes.length;
+if(k<parts.length-1&&base>0&&base<n-1)interdits.add(base);
+});
+}
+// Ligne f(x) : valeurs, et la flèche entre deux valeurs consécutives (null si absente)
+let segV=[];
+if(varRaw!==null){
+varRaw.split(DB).forEach(seg=>{
+const values=[],dirs=[];let pend=null;
+seg.split('|').forEach(c=>{sym(c).split(/([↗↘↑↓])/).forEach(t=>{
+t=t.trim();if(!t)return;
+if(/^[↗↘↑↓]$/.test(t)){pend=t;return;}
+if(values.length)dirs.push(pend);
+values.push(t);pend=null;
+});});
+if(values.length)segV.push({values,dirs});
+});
+}
+if(!interdits.size&&segV.length>1){
+let base=0;
+for(let k=0;k<segV.length-1;k++){base+=segV[k].values.length-1;if(base>0&&base<n-1)interdits.add(base);}
+}
+const bornes=[0].concat([...interdits].sort((a,b)=>a-b),[n-1]);
+const nbSeg=bornes.length-1;
+// Double barre seulement dans f'(x) : on découpe la ligne f(x) d'après le nombre de valeurs
+if(segV.length===1&&nbSeg>1&&segV[0].values.length===n+interdits.size){
+const v=segV[0],nv=[];let p=0;
+for(let k=0;k<nbSeg;k++){const c=bornes[k+1]-bornes[k]+1;nv.push({values:v.values.slice(p,p+c),dirs:v.dirs.slice(p,p+c-1)});p+=c;}
+segV=nv;
+}
+const segs=[];
+if(segV.length===nbSeg){
+segV.forEach((s,k)=>segs.push({a:bornes[k],b:bornes[k+1],values:s.values,dirs:s.dirs.slice()}));
+}else if(segV.length){
+const all={a:0,b:n-1,values:[],dirs:[],brut:true};
+segV.forEach((s,k)=>{if(k>0)all.dirs.push(null);all.values.push(...s.values);all.dirs.push(...s.dirs);});
+segs.push(all);
+}
+// Flèches absentes : déduites du signe de f'(x) sur l'intervalle
+segs.forEach(sg=>{
+sg.exact=!sg.brut&&sg.values.length===sg.b-sg.a+1;
+for(let j=0;j<sg.values.length-1;j++){
+if(sg.dirs[j])continue;
+const s=sg.exact?(signs[sg.a+j]||''):(sg.brut&&sg.values.length===n?(signs[j]||''):'');
+sg.dirs[j]=/\+/.test(s)?'↗':/[-−]/.test(s)?'↘':null;
+}
+});
+return {xRow,n,signs,zeros,interdits,segs,dname,fname,aSignes:signRaw!==null,aVar:varRaw!==null};
+}
+function renderVarTable(spec){
+try{
+const T=analyserVar(spec);if(!T)return '';
+const {xRow,n,signs,interdits,segs,dname,fname}=T,signRow=T.aSignes;
 // Géométrie du tableau
 const mx=14; // marge horizontale pour ne pas couper les valeurs aux bords (ex +∞)
 const labelW=60, colW=Math.max(86,Math.min(132,Math.round(520/(n-1)))), gap=26;
-// gap = espace entre la ligne de séparation du label et la première borne (évite le chevauchement)
 const contentW=colW*(n-1);
 const W=labelW+gap+contentW+mx*2, rowH=44, signH=44, varH=88;
-const H=rowH+ (signRow?signH:0) + varH;
+const H=rowH+(signRow?signH:0)+varH;
 const fs=15;
 let svg='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet" style="max-width:100%;height:auto;display:block;margin:14px auto;background:#fff;font-family:\'Times New Roman\',serif;">';
-// Position x de chaque borne : commence APRÈS le label + un espace (gap)
 const colX=i=>mx+labelW+gap+colW*i;
-const yX=rowH/2; // ligne x
-const ySign=rowH+signH/2;
-const yVarTop=rowH+(signRow?signH:0)+14;
-const yVarBot=rowH+(signRow?signH:0)+varH-14;
-// Cadre extérieur
+const yX=rowH/2, ySign=rowH+signH/2;
+const yVarTop=rowH+(signRow?signH:0)+14, yVarBot=rowH+(signRow?signH:0)+varH-14;
 svg+='<rect x="0.5" y="0.5" width="'+(W-1)+'" height="'+(H-1)+'" fill="none" stroke="#222" stroke-width="1.4"/>';
-// Lignes horizontales de séparation
 svg+='<line x1="0" y1="'+rowH+'" x2="'+W+'" y2="'+rowH+'" stroke="#222" stroke-width="1.2"/>';
 if(signRow){svg+='<line x1="0" y1="'+(rowH+signH)+'" x2="'+W+'" y2="'+(rowH+signH)+'" stroke="#222" stroke-width="1.2"/>';}
-// Ligne verticale après la colonne label
 svg+='<line x1="'+(mx+labelW)+'" y1="0" x2="'+(mx+labelW)+'" y2="'+H+'" stroke="#222" stroke-width="1.2"/>';
-// Étiquettes de lignes
 svg+='<text x="'+(mx+labelW/2)+'" y="'+(yX+5)+'" text-anchor="middle" font-size="'+fs+'" font-style="italic">x</text>';
 if(signRow)svg+='<text x="'+(mx+labelW/2)+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+fs+'">'+dname+'</text>';
 svg+='<text x="'+(mx+labelW/2)+'" y="'+((yVarTop+yVarBot)/2+5)+'" text-anchor="middle" font-size="'+fs+'">'+fname+'</text>';
-// Valeurs de x (bornes) + traits verticaux fins de séparation aux bornes intérieures
+// Valeurs de x ; sous une valeur interdite : double barre ; sinon trait fin pointillé
 xRow.forEach((v,i)=>{
 svg+='<text x="'+colX(i)+'" y="'+(yX+5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="bold">'+(v||'')+'</text>';
-if(i>0&&i<n-1){ // double barre fine sous les bornes intérieures (zone signe + variation)
+if(interdits.has(i)){
+[-2.5,2.5].forEach(d=>{svg+='<line x1="'+(colX(i)+d)+'" y1="'+rowH+'" x2="'+(colX(i)+d)+'" y2="'+H+'" stroke="#222" stroke-width="1.2"/>';});
+}else if(i>0&&i<n-1){
 svg+='<line x1="'+colX(i)+'" y1="'+rowH+'" x2="'+colX(i)+'" y2="'+H+'" stroke="#bbb" stroke-width="0.8" stroke-dasharray="3,3"/>';
 }
 });
-// Ligne de signe : on attend (n-1) signes pour les intervalles, avec éventuels 0 aux bornes
+// Ligne de signe : un signe par intervalle, 0 là où la dérivée s'annule (jamais sur une valeur interdite)
 if(signRow){
-// signRow peut contenir des entrées vides en début/fin -> on extrait les signes non vides
-const lu=lireSignes(signRow),signs=lu.signes;
-// placer un signe au milieu de chaque intervalle
 for(let i=0;i<n-1;i++){
 const sg=signs[i]!==undefined?signs[i]:'';
-const xMid=(colX(i)+colX(i+1))/2;
-const disp=sg.replace(/^\+$/,'+').replace(/^-$/,'−');
-svg+='<text x="'+xMid+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+(fs+2)+'" font-weight="bold">'+disp+'</text>';
+const disp=sg.replace(/^-$/,'−');
+svg+='<text x="'+((colX(i)+colX(i+1))/2)+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+(fs+2)+'" font-weight="bold">'+disp+'</text>';
 }
-// marquer les zéros aux bornes intérieures où la dérivée s'annule (heuristique : changement de signe)
 for(let i=0;i<n;i++){
+if(interdits.has(i))continue;
 const a=signs[i-1]||'',b=signs[i]||'';
-if(lu.zeros?lu.zeros.has(i):(i>0&&i<n-1&&((a.includes('+')&&/[-−]/.test(b))||(/[-−]/.test(a)&&b.includes('+'))))){
+if(T.zeros?T.zeros.has(i):(i>0&&i<n-1&&((a.includes('+')&&/[-−]/.test(b))||(/[-−]/.test(a)&&b.includes('+'))))){
 svg+='<text x="'+colX(i)+'" y="'+(ySign+5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="bold">0</text>';
 }
 }
 }
-// Ligne de variation : flèches obliques traversant la case + valeurs aux coins
-if(varRow){
-// varRow alterne : valeur, (flèche), valeur, (flèche), ... -> on extrait valeurs et sens
-let toks=varRow.filter(c=>c!=='');
-// Séparer valeurs et flèches
-let values=[],dirs=[];
-toks.forEach(t=>{
-if(/^[↗↘↑↓]$/.test(t)){dirs.push(t);}
-else{values.push(t);}
-});
-// Si l'utilisateur n'a pas mis de flèches, déduire des signes
-if(dirs.length===0&&signRow){
-const signs=lireSignes(signRow).signes;
-for(let i=0;i<values.length-1;i++){const sg=signs[i]||'';dirs.push(sg.includes('+')?'↗':'↘');}
-}
-// Positions : valeurs réparties aux bornes. On les aligne sur colX (positions des bornes x).
-const m=values.length;
-// Si une valeur par borne -> aligner sur colX. Sinon répartir sur la plage [colX(0), colX(n-1)].
-const px=i=>{
-if(m===n)return colX(i);
-return colX(0)+(m>1?(colX(n-1)-colX(0))*i/(m-1):0);
+// Ligne de variation : par morceau (entre deux valeurs interdites), flèches obliques + valeurs en haut / en bas
+const OFF=20;
+segs.forEach(sg=>{
+const c=sg.values.length;if(!c)return;
+const xa=colX(sg.a)+(interdits.has(sg.a)?OFF:0), xb=colX(sg.b)-(interdits.has(sg.b)?OFF:0);
+const pos=j=>sg.exact?(colX(sg.a+j)+(j===0&&interdits.has(sg.a)?OFF:0)-(j===c-1&&interdits.has(sg.b)?OFF:0)):(c>1?xa+(xb-xa)*j/(c-1):(xa+xb)/2);
+const sens=j=>{const d=sg.dirs[j];return d?(/[↗↑]/.test(d)?1:-1):0;};
+const haut=j=>{
+const v=sg.values[j];
+if(/^\+\s*∞$/.test(v))return true;
+if(/^[-−]\s*∞$/.test(v))return false;
+if(j>0&&sens(j-1))return sens(j-1)>0;
+if(j<c-1&&sens(j))return sens(j)<0;
+return false;
 };
-// Dessiner flèches obliques d'abord
-for(let i=0;i<m-1;i++){
-const up=(dirs[i]||'').match(/[↗↑]/);
-const x1=px(i)+14,x2=px(i+1)-14;
-const y1=up?yVarBot:yVarTop, y2=up?yVarTop:yVarBot;
-svg+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#1f6f3f" stroke-width="2.2" marker-end="url(#vararrow)"/>';
+const Y=j=>haut(j)?yVarTop:yVarBot;
+for(let j=0;j<c-1;j++){
+let y1=Y(j),y2=Y(j+1);
+if(y1===y2){const d=sens(j);if(d>0){y1=yVarBot;y2=yVarTop;}else if(d<0){y1=yVarTop;y2=yVarBot;}}
+if(y1===y2)continue;
+svg+='<line x1="'+(pos(j)+14)+'" y1="'+y1+'" x2="'+(pos(j+1)-14)+'" y2="'+y2+'" stroke="#1f6f3f" stroke-width="2.2" marker-end="url(#vararrow)"/>';
 }
-// Valeurs aux positions (en haut si c'est un max/limite haute, en bas sinon) — heuristique simple via dirs
-for(let i=0;i<m;i++){
-const v=values[i]||'';
-// déterminer haut/bas : avant/après flèches
-let high;
-if(i===0){high=(dirs[0]||'').match(/[↘↓]/);}
-else{high=(dirs[i-1]||'').match(/[↗↑]/);}
-const yy=high?yVarTop:yVarBot;
-svg+='<text x="'+px(i)+'" y="'+(yy+5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="bold">'+v+'</text>';
+for(let j=0;j<c;j++){
+svg+='<text x="'+pos(j)+'" y="'+(Y(j)+5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="bold">'+sg.values[j]+'</text>';
 }
-}
-// Définition de la flèche
+});
 svg+='<defs><marker id="vararrow" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#1f6f3f"/></marker></defs>';
 svg+='</svg>';
 // Encoder la spec pour permettre à l'export Word de reconstruire un VRAI tableau HTML (lu parfaitement par Word)
 let specB64='';try{specB64=btoa(unescape(encodeURIComponent(spec)));}catch(e){specB64='';}
-// Envelopper : SVG pour écran/PDF (beau) + spec encodée pour Word
 return '<div class="vartable" data-spec="'+specB64+'" style="margin:14px 0;overflow-x:auto;">'+svg+'</div>';
 }catch(e){return '';}
 }
 // Reconstruit un VRAI tableau HTML (3 lignes : x, signe, variation) à partir d'une spec [[VAR:]] — pour Word
 function varSpecToHtmlTable(spec){
 try{
-const sym=s=>(s||'').trim()
-.replace(/\\?searrow/gi,'↘').replace(/\\?nearrow/gi,'↗')
-.replace(/\+\s*inf(ini|ty)?/gi,'+∞').replace(/-\s*inf(ini|ty)?/gi,'−∞').replace(/\binf(ini|ty)?\b/gi,'∞')
-.replace(/\bracine\(([^)]+)\)/gi,'√($1)').replace(/\bsqrt\(([^)]+)\)/gi,'√($1)').replace(/\bpi\b/gi,'π');
-let xRow=null,signRow=null,varRow=null,dlabel="f '(x)",flabel='f(x)';
-spec.split(/\n/).forEach(raw=>{
-const ln=raw.trim();if(!ln)return;
-const mm=ln.match(/^([^:]+):\s*(.*)$/);if(!mm)return;
-const lab=mm[1].trim();
-const cells=mm[2].split('|').map(c=>sym(c));
-if(/^x$/i.test(lab))xRow=cells;
-else if(/'|signe|d[ée]riv/i.test(lab)){signRow=cells;dlabel=lab;}
-else if(/^(f|g|h|fonction|var)/i.test(lab)){varRow=cells;flabel=lab;}
-});
-if(!xRow)return '';
-// Nettoyer les cellules vides de bordure de xRow
-xRow=xRow.filter(c=>c!=='');
-const n=xRow.length; if(n<2)return '';
-// On construit (2n-1) colonnes de contenu : [borne0][intervalle][borne1][intervalle]...[borneN]
-// colonnes paires = bornes (x-values), colonnes impaires = intervalles (signes / flèches)
+const T=analyserVar(spec);if(!T)return '';
+const {xRow,n,signs,interdits,segs,dname,fname}=T;
+// (2n-1) colonnes : [borne0][intervalle][borne1]...[borneN]
 const nCol=2*n-1;
 const bd='border:1px solid #000;text-align:center;vertical-align:middle;';
 const pad='padding:6px 10px;';
 let html='<table style="border-collapse:collapse;margin:14px auto;font-family:\'Times New Roman\',serif;font-size:13pt;min-width:60%;">';
-// Ligne x
 html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#f0e6c8;">x</td>';
 for(let c=0;c<nCol;c++){
 if(c%2===0){html+='<td style="'+bd+pad+'font-weight:bold;background:#f0e6c8;">'+(xRow[c/2]||'')+'</td>';}
 else{html+='<td style="'+bd+pad+'background:#f0e6c8;">&nbsp;</td>';}
 }
 html+='</tr>';
-// Ligne signe f'(x) : signes dans les colonnes impaires (intervalles), 0 sous les bornes intérieures si présent
-if(signRow){
-const lu=lireSignes(signRow),signs=lu.signes;
-html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+dlabel+'</td>';
-let si=0;
+if(T.aSignes){
+html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+dname+'</td>';
 for(let c=0;c<nCol;c++){
-if(c%2===1){html+='<td style="'+bd+pad+'font-weight:bold;">'+(signs[si]!==undefined?signs[si]:'')+'</td>';si++;}
+if(c%2===1){const s=signs[(c-1)/2];html+='<td style="'+bd+pad+'font-weight:bold;">'+(s!==undefined?s:'')+'</td>';}
 else{
-// borne : afficher 0 si la dérivée s'annule (changement de signe autour)
 const bi=c/2;let val='';
-if(lu.zeros){if(lu.zeros.has(bi))val='0';}
+if(interdits.has(bi))val='║';
+else if(T.zeros){if(T.zeros.has(bi))val='0';}
 else if(bi>0&&bi<n-1){const a=signs[bi-1]||'',b=signs[bi]||'';if((/\+/.test(a)&&/[-−]/.test(b))||(/[-−]/.test(a)&&/\+/.test(b)))val='0';}
 html+='<td style="'+bd+pad+'">'+(val||'&nbsp;')+'</td>';
 }
 }
 html+='</tr>';
 }
-// Ligne variation f(x) : valeurs dans les colonnes paires (bornes), flèches dans les impaires
-if(varRow){
-let toks=varRow.filter(c=>c!=='');
-let values=[],dirs=[];
-toks.forEach(t=>{if(/^[↗↘↑↓]$/.test(t))dirs.push(t);else values.push(t);});
-if(dirs.length===0&&signRow){const signs=lireSignes(signRow).signes;for(let i=0;i<values.length-1;i++){const sg=signs[i]||'';dirs.push(/\+/.test(sg)?'↗':'↘');}}
-html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+flabel+'</td>';
-let vi=0,di=0;
+if(T.aVar){
+const bornesTxt=new Array(n).fill(''),gauche=new Array(n).fill(''),droite=new Array(n).fill(''),inter=new Array(n-1).fill('');
+segs.forEach(sg=>{
+const c=sg.values.length;
+if(sg.exact){
+for(let j=0;j<c;j++){
+const bi=sg.a+j,v=sg.values[j];
+if(j===0&&interdits.has(sg.a))droite[bi]=v;
+else if(j===c-1&&interdits.has(sg.b))gauche[bi]=v;
+else bornesTxt[bi]=v;
+if(j<c-1&&sg.dirs[j])inter[sg.a+j]=sg.dirs[j];
+}
+}else{
+for(let j=0;j<c&&j<n;j++){bornesTxt[j]=sg.values[j];if(j<c-1&&j<n-1&&sg.dirs[j])inter[j]=sg.dirs[j];}
+}
+});
+interdits.forEach(i=>{bornesTxt[i]=(gauche[i]||'&nbsp;')+' ║ '+(droite[i]||'&nbsp;');});
+html+='<tr><td style="'+bd+pad+'font-weight:bold;background:#faf6ea;">'+fname+'</td>';
 for(let c=0;c<nCol;c++){
-if(c%2===0){html+='<td style="'+bd+pad+'font-weight:bold;">'+(values[vi]!==undefined?values[vi]:'')+'</td>';vi++;}
-else{const ar=dirs[di]!==undefined?dirs[di]:'';html+='<td style="'+bd+pad+'font-size:16pt;color:#1f6f3f;">'+(ar||'&nbsp;')+'</td>';di++;}
+if(c%2===0){html+='<td style="'+bd+pad+'font-weight:bold;">'+(bornesTxt[c/2]||'&nbsp;')+'</td>';}
+else{html+='<td style="'+bd+pad+'font-size:16pt;color:#1f6f3f;">'+(inter[(c-1)/2]||'&nbsp;')+'</td>';}
 }
 html+='</tr>';
 }
@@ -2855,7 +2962,7 @@ const topBar = (window.CURRENT_ROLE==='admin')
 : `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
 <span style="font-size:11px;color:#8888aa;font-family:'Cinzel',serif;letter-spacing:1px;">${roleLabel()==='Professeur'?'🏫':isHigherStudent()?'🎓':'🎒'} ${roleLabel()}</span>
 ${estInvite()?`<button class="back-btn" style="margin:0;color:#FFD700;border-color:rgba(255,215,0,0.45);" onclick="openRegister()">🎁 Créer mon compte</button>`:`<button class="back-btn" style="margin:0;" onclick="doLogout()">⏻ Déconnexion</button>`}
-</div>${accessInfo}${buildCarteClasse()}`;
+</div>${accessInfo}${buildCarteClasse()}${buildCarteSource()}`;
 return `
 <div style="animation:fadeUp 0.4s ease both;">
 ${topBar}
@@ -3530,7 +3637,7 @@ function ficheBlocOffre(u){
 }
 function ficheListeFiltree(){
   const q=ficheSansAccent(FICHE.recherche).trim();
-  return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau].join(' ')).includes(q)));
+  return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau,ficheSourceTexte(u)].join(' ')).includes(q)));
 }
 async function chargerInscrits(){
   if(window.CURRENT_ROLE!=='admin'||!supa||FICHE.enCours) return;
@@ -3593,7 +3700,7 @@ function ficheDetail(u){
   const hist=d.historique||[], jours=d.jours||[], paie=d.paiements||[];
   const infos=[u.email?'✉️ '+escHtml(String(u.email)):'', u.whatsapp?'📱 '+escHtml(String(u.whatsapp)):'', u.age?'🎂 '+escHtml(String(u.age))+' ans':'',
     '🔑 Dernière connexion : '+paieDate(u.derniere_connexion), u.confirme?'✅ E-mail confirmé':'✉️ E-mail non confirmé'].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
-  let h=`<div class="fiche-detail"><div class="fiche-infos">${infos}</div><div class="fiche-sous">📚 Ce qui a été généré (${hist.length})</div>`;
+  let h=`<div class="fiche-detail"><div class="fiche-infos">${infos}</div>${ficheSourceChoix(u)}<div class="fiche-sous">📚 Ce qui a été généré (${hist.length})</div>`;
   h+=hist.length?hist.map(x=>{
       const ty=HISTO_TYPES[x.type]||{ic:'📄',lab:String(x.type||'')}, hid=String(x.id||'');
       return `<div class="fiche-cours"><span class="fiche-cours-ic">${ty.ic}</span><div class="fiche-cours-txt"><b>${escHtml(String(x.titre||ty.lab))}</b><span>${escHtml(ty.lab)}${x.matiere?' · '+escHtml(String(x.matiere)):''} · ${paieDate(x.le)}</span>${x.classe?`<span class="fiche-gris">${escHtml(String(x.classe))}</span>`:''}</div>${FICHE_ID.test(hid)?`<button class="fiche-mini" onclick="lireCoursInscrit('${hid}')">👁️ Lire</button>`:''}</div>`;
@@ -3616,6 +3723,7 @@ function carteInscrit(u){
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
 ${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHtml(String(u.classe_vue))}</div>`:''}
 ${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
+${ficheSourceLigne(u)}
 ${u.meme_telephone?`<div class="fiche-ligne fiche-alerte">📱 Même téléphone que : ${escHtml(String(u.meme_telephone))}</div>`:''}
 <div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
 <div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
@@ -3684,6 +3792,140 @@ async function enregistrerClasse(){
   }
   CLASSE_FORM.occupe=false; render();
 }
+// ===== « COMMENT AS-TU CONNU BRITON SCIENCE ? » (requête 16) =====
+function memoriserSourceEnAttente(email, s){ try{ localStorage.setItem('bs_source_attente', JSON.stringify({e:String(email||'').toLowerCase(), s:s, a:SOURCE_AUTO||null})); }catch(e){} }
+function sourceEnAttente(p){
+  try{ const x=JSON.parse(localStorage.getItem('bs_source_attente')||'null'); if(x&&x.s&&p&&String(x.e||'')===String(p.email||'').toLowerCase()) return x; }catch(e){}
+  return null;
+}
+// La réponse donnée à l'inscription part dès que le compte est prêt (ou à la prochaine connexion si la requête 16 n'était pas encore installée)
+async function synchroniserSource(){
+  const p=window.CURRENT_PROFILE;
+  if(!p||!supa||!('source' in p)||p.source||window.CURRENT_ROLE==='admin') return;
+  const x=sourceEnAttente(p); if(!x) return;
+  try{
+    const {error}=await supa.rpc('enregistrer_source',{p_source:x.s,p_auto:x.a||null});
+    if(error) return;
+    p.source=x.s; if(x.a&&!p.source_auto) p.source_auto=x.a;
+    try{ localStorage.removeItem('bs_source_attente'); }catch(e){}
+    if(typeof render==='function') render();
+  }catch(e){}
+}
+const SOURCE_FORM={occupe:false,msg:''};
+function carteSourceVisible(){
+  if(estInvite()||window.CURRENT_ROLE==='admin') return false;
+  const p=window.CURRENT_PROFILE;
+  if(!p||!('source' in p)||p.source) return false;   // colonne absente (requête 16 pas exécutée) ou déjà répondu
+  if(carteClasseVisible()) return false;                 // une seule question à la fois
+  if(sourceEnAttente(p)) return false;                   // réponse donnée à l'inscription, en cours d'envoi
+  try{ if(sessionStorage.getItem('bs_source_plus_tard')==='1') return false; }catch(e){}
+  return true;
+}
+function buildCarteSource(){
+  if(!carteSourceVisible()) return '';
+  const vous=window.CURRENT_PROFILE.role==='teacher';
+  return `<div class="classe-carte">
+<div>📣 <b>${vous?'Comment avez-vous connu Briton Science ?':'Comment as-tu connu Briton Science ?'}</b></div>
+<div class="fiche-gris" style="margin-top:3px;">${vous?'Une seule réponse, une seule fois : cela nous aide à faire connaître Briton Science.':'Une seule réponse, une seule fois : ça nous aide à faire connaître Briton Science.'}</div>
+<div class="source-choix">${['tiktok','facebook','whatsapp','ami','ecole','autre'].map(c=>`<button class="source-btn" onclick="choisirSource('${c}')"${SOURCE_FORM.occupe?' disabled':''}>${escHtml(SOURCES_LIB[c])}</button>`).join('')}</div>
+${SOURCE_FORM.msg?`<div class="classe-msg" style="color:#ff9b9b;">${escHtml(SOURCE_FORM.msg)}</div>`:''}
+<div class="classe-actions"><button class="classe-tard" onclick="sourcePlusTard()">Plus tard</button></div>
+</div>`;
+}
+function sourcePlusTard(){ try{ sessionStorage.setItem('bs_source_plus_tard','1'); }catch(e){} render(); }
+async function choisirSource(s){
+  const p=window.CURRENT_PROFILE; if(!p||SOURCE_FORM.occupe||!['tiktok','facebook','whatsapp','ami','ecole','autre'].includes(s)) return;
+  SOURCE_FORM.occupe=true; SOURCE_FORM.msg=''; render();
+  try{
+    // p_auto vide : la visite d'aujourd'hui ne dit pas comment un ancien inscrit nous a connus
+    const {error}=await supa.rpc('enregistrer_source',{p_source:s,p_auto:null});
+    if(error) throw error;
+    p.source=s;
+  }catch(e){
+    SOURCE_FORM.msg=paieRpcAbsente(e)?'Service en cours de mise à jour, réessaie plus tard.':'Impossible d\'enregistrer pour le moment. Réessaie.';
+  }
+  SOURCE_FORM.occupe=false; render();
+}
+// ===== D'OÙ VIENNENT LES INSCRITS (administrateur, requête 16) =====
+const SRC={charge:false,enCours:false,absent:false,erreur:'',lignes:[],depenses:{},parInscrit:{},msg:''};
+const SRC_ORDRE=['tiktok','facebook','whatsapp','ami','ecole','autre','inconnu'];
+const SRC_ICONES={tiktok:'🎵',facebook:'📘',whatsapp:'💬',ami:'🤝',ecole:'🏫',autre:'✳️',inconnu:'❓'};
+async function chargerSources(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||SRC.enCours) return;
+  SRC.enCours=true; SRC.erreur='';
+  try{
+    const {data,error}=await supa.rpc('admin_sources');
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):(data||{});
+    SRC.lignes=Array.isArray(d.par_source)?d.par_source:[]; SRC.depenses=d.depenses||{}; SRC.parInscrit=d.par_inscrit||{}; SRC.absent=false;
+  }catch(e){
+    if(paieRpcAbsente(e)) SRC.absent=true;
+    else SRC.erreur=/ACCES_REFUSE/.test(String(e&&e.message))?'Réservé à l\'administrateur.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  SRC.enCours=false; SRC.charge=true;
+  if(S.tab===3) render();
+}
+function srcFcfa(v){ return Math.round(Number(v)||0).toLocaleString('fr-FR').replace(/[  ]/g,' ')+' F'; }
+function buildSourcesBloc(){
+  if(window.CURRENT_ROLE!=='admin') return '';
+  if(!SRC.charge&&!SRC.enCours) setTimeout(chargerSources,0);
+  const h=`<div class="fiche-bloc" id="sources-inscrits"><div class="fiche-titre">📣 D'où viennent les inscrits</div>`;
+  if(SRC.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour comparer TikTok, Facebook et les autres sources, exécutez « requete-16-sources-inscriptions.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
+  if(!SRC.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
+  if(SRC.erreur) return h+`<div class="paie-erreur">⚠️ ${escHtml(SRC.erreur)}</div></div>`;
+  const n=v=>Number(v)||0, par={};
+  SRC.lignes.forEach(l=>{ par[String(l.source)]=l; });
+  const lignes=SRC_ORDRE.filter(s=>s==='tiktok'||s==='facebook'||(par[s]&&n(par[s].inscrits)>0)).map(s=>{
+    const l=par[s]||{}, pub=(s==='tiktok'||s==='facebook'), dep=n(SRC.depenses[s]);
+    const ins=n(l.inscrits), pay=n(l.payants), enc=n(l.encaisse);
+    const cout=x=>(pub&&dep&&x)?srcFcfa(dep/x):'—';
+    const bilan=(pub&&dep)?enc-dep:null;
+    return `<tr><td class="src-nom">${SRC_ICONES[s]} ${escHtml(SOURCES_LIB[s]||s)}${n(l.detectes)?` <span class="src-detecte" title="Inscriptions faites directement dans l'appli : source certaine">🔎 ${n(l.detectes)}</span>`:''}</td>`
+      +`<td><b>${ins}</b></td><td>${n(l.sept_jours)}</td><td>${n(l.aujourdhui)}</td><td>${pay}</td><td>${enc?srcFcfa(enc):'—'}</td>`
+      +`<td>${pub?`<input class="src-depense" id="src-dep-${s}" type="number" inputmode="numeric" min="0" step="100" value="${dep||''}" placeholder="0" onchange="definirDepense('${s}',this.value)"> F`:'—'}</td>`
+      +`<td>${cout(ins)}</td><td>${cout(pay)}</td><td>${bilan===null?'—':`<b style="color:${bilan>=0?'#3ddc84':'#ff9b9b'};">${bilan>=0?'+':'−'} ${srcFcfa(Math.abs(bilan))}</b>`}</td></tr>`;
+  }).join('');
+  return h+`<div class="src-table-wrap"><table class="src-table"><thead><tr><th>Source</th><th>Inscrits</th><th>7 jours</th><th>Auj.</th><th>Ont payé</th><th>Encaissé</th><th>Dépense pub</th><th>Coût/inscrit</th><th>Coût/payant</th><th>Bilan</th></tr></thead><tbody>${lignes}</tbody></table></div>
+${SRC.msg?`<div class="classe-msg" style="color:#ff9b9b;">${escHtml(SRC.msg)}</div>`:''}
+<div class="fiche-gris src-note">✏️ <b>Dépense pub</b> : écrivez le total dépensé depuis le début sur chaque réseau (ex. : TikTok 3 500), puis touchez ailleurs. Le coût par inscrit, le coût par payant et le bilan (encaissé − dépense) se calculent tout seuls.<br>🔎 = inscriptions faites directement dans l'appli TikTok ou Facebook : la source est certaine. Sinon, c'est la réponse de l'inscrit à « Comment avez-vous connu Briton Science ? ». Comptes de test non comptés.</div></div>`;
+}
+async function definirDepense(s, v){
+  const m=Math.max(0,Math.min(100000000,Math.round(Number(String(v).replace(/[^\d]/g,''))||0)));
+  SRC.msg='';
+  try{
+    const {error}=await supa.rpc('admin_definir_depense',{p_source:s,p_montant:m});
+    if(error) throw error;
+    SRC.depenses[s]=m;
+  }catch(e){ SRC.msg='⚠️ Dépense non enregistrée : '+String((e&&e.message)||e).slice(0,120); }
+  render();
+}
+async function changerSourceInscrit(id, s){
+  if(!FICHE_ID.test(String(id))) return;
+  SRC.msg='';
+  try{
+    const {error}=await supa.rpc('admin_definir_source',{p_user:String(id),p_source:s||null});
+    if(error) throw error;
+    const x=SRC.parInscrit[id]||(SRC.parInscrit[id]={}); x.source=s||null;
+    setTimeout(chargerSources,0);   // le tableau se recalcule
+  }catch(e){ SRC.msg='⚠️ Source non enregistrée : '+String((e&&e.message)||e).slice(0,120); }
+  render();
+}
+function ficheSourceTexte(u){
+  const x=SRC.parInscrit[String(u.id||'')]; if(!x) return '';
+  return [SOURCES_LIB[x.source]||'', SOURCES_LIB[x.auto]||''].join(' ');
+}
+function ficheSourceLigne(u){
+  if(!SRC.charge||SRC.absent) return '';
+  const x=SRC.parInscrit[String(u.id||'')]; if(!x) return '';
+  if(!x.source&&!x.auto) return `<div class="fiche-ligne fiche-gris">📣 Connu par : pas encore répondu</div>`;
+  return `<div class="fiche-ligne">📣 Connu par : <b>${escHtml(SOURCES_LIB[x.source]||'pas encore répondu')}</b>${x.auto?` · 🔎 inscrit depuis l'appli <b>${escHtml(SOURCES_LIB[x.auto]||String(x.auto))}</b>`:''}</div>`;
+}
+function ficheSourceChoix(u){
+  if(!SRC.charge||SRC.absent) return '';
+  const id=String(u.id||''), x=SRC.parInscrit[id]||{};
+  const opts=['','tiktok','facebook','whatsapp','ami','ecole','autre'].map(c=>`<option value="${c}"${(x.source||'')===c?' selected':''}>${c?escHtml(SOURCES_LIB[c]):'— Pas encore répondu —'}</option>`).join('');
+  return `<div class="fiche-sous">📣 Comment cette personne a connu Briton Science</div><div class="fiche-ligne"><select class="src-select" onchange="changerSourceInscrit('${id}',this.value)">${opts}</select> <span class="fiche-gris">Vous pouvez corriger ou compléter (ex. : réponse donnée sur WhatsApp).</span></div>`;
+}
 // ===== STATISTIQUES (réservé à l'administrateur) =====
 async function loadStats(){
   S.statsLoading=true; S.statsError='';
@@ -3723,9 +3965,10 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
+  h+=buildSourcesBloc();
   h+=buildFichesInscrits();
   if(S.statsError) return h+`<div class="tip-box" style="background:rgba(255,107,107,0.08);border:1px solid rgba(255,107,107,0.3);color:#ff9b9b;">⚠️ ${escHtml(S.statsError)}</div></div>`;
   if(!S.stats) return h+`<div style="text-align:center;padding:40px;color:#FFD700;"><span class="loading-dots"><span></span><span></span><span></span></span><div style="font-size:12px;color:#888;margin-top:10px;">Chargement des statistiques…</div></div></div>`;
@@ -3856,7 +4099,7 @@ const needsCircuit=/circuit|montage|transistor|diode|r[ée]sistance|condensateur
 if(needsFigure||needsCurve||needsCircuit){
 ivoireRules+=' IMPORTANT — REPRÉSENTATION VISUELLE OBLIGATOIRE.';
 if(needsCurve){
-ivoireRules+=' Pour le TABLEAU DE VARIATION, n\'utilise PAS LaTeX. Utilise EXACTEMENT ce format simple (l\'application le transforme en joli tableau aligné) :\n[[VAR:\nx: -∞ | 2 | +∞\nf\'(x): | - | 0 | + |\nf(x): +∞ | ↘ | -3 | ↗ | +∞\n]]\nRègles : la ligne « x: » liste les valeurs remarquables séparées par | (bornes incluses). La ligne « f\'(x): » donne les signes ; commence et finis par | si la dérivée n\'est pas définie aux bornes, place le signe entre deux valeurs et 0 sous la valeur où elle s\'annule. La ligne « f(x): » alterne valeur puis flèche (↘ ou ↗) puis valeur : mets la valeur de f à chaque borne et à chaque extremum, séparées par la flèche de variation. Aligne bien : la ligne f(x) doit avoir le même nombre de | que de transitions. Adapte le nombre de colonnes au sujet. Place ce bloc [[VAR:...]] avant la courbe.';
+ivoireRules+=' Pour le TABLEAU DE VARIATION, n\'utilise PAS LaTeX. Utilise EXACTEMENT ce format simple (l\'application le transforme en joli tableau aligné) :\n[[VAR:\nx: -∞ | 2 | +∞\nf\'(x): | - | 0 | + |\nf(x): +∞ | ↘ | -3 | ↗ | +∞\n]]\nRègles : la ligne « x: » liste les valeurs remarquables séparées par | (bornes incluses). La ligne « f\'(x): » donne les signes ; commence et finis par | si la dérivée n\'est pas définie aux bornes, place le signe entre deux valeurs et 0 sous la valeur où elle s\'annule. La ligne « f(x): » alterne valeur puis flèche (↘ ou ↗) puis valeur : mets la valeur de f à chaque borne et à chaque extremum, séparées par la flèche de variation. Aligne bien : la ligne f(x) doit avoir le même nombre de | que de transitions. Adapte le nombre de colonnes au sujet. Place ce bloc [[VAR:...]] avant la courbe. VALEUR INTERDITE (f non définie en a, asymptote verticale x=a) : mets || (double barre) à cette valeur dans la ligne f\'(x) ET dans la ligne f(x) ; dans f(x), écris la limite à gauche juste avant || et la limite à droite juste après ||, sans 0 ni flèche à cet endroit. Exemple pour f(x)=(x+1)/(x-1) :\n[[VAR:\nx: -∞ | 1 | +∞\nf\'(x): | - || - |\nf(x): 1 | ↘ | -∞ || +∞ | ↘ | 1\n]]';
 ivoireRules+=' Pour TOUTE courbe ou représentation graphique d\'une fonction, tu DOIS insérer un bloc spécial de tracé au format EXACT suivant (l\'application le transformera en une belle courbe précise) :\n[[PLOT:\nx: [-5, 5]\ny: [-5, 5]\ncourbe: (expression de f(x) en fonction de x)\nasymptote: y=... ou x=...\ntangente: y=... (équation de la tangente)\ndroite: y=...\nbranche: (expression de la branche parabolique)\npoint: (x, y) Nom\n]]\nRègles du bloc PLOT : écris l\'expression de la fonction avec x comme variable (ex : courbe: exp(x)/x , ou courbe: (x^2-1)/(x+2) , ou courbe: ln(x)+2*x). Utilise les fonctions exp(), ln(), sqrt(), cos(), sin(), abs(), et ^ pour les puissances. Choisis des bornes x et y adaptées pour bien voir la courbe. Ajoute une ligne "asymptote:", "tangente:", "branche:", "droite:" ou "point:" UNIQUEMENT si le sujet le demande. Tu peux mettre plusieurs lignes "courbe:" pour plusieurs fonctions. Place ce bloc [[PLOT:...]] juste après le tableau de variation. NE dessine PAS la courbe en SVG toi-même : utilise UNIQUEMENT le bloc [[PLOT:...]] pour les courbes de fonctions.';
 }
 if(needsCircuit){
@@ -3915,7 +4158,7 @@ if(!S.exerciseForCorrect.trim()&&!S.pdfText)return;
 S.loading=true;S.correction='';render();
 const langInstr2=LANG==='en'?'Always respond in English.':'Réponds toujours en français.';
 const hasAnswer=S.studentAnswer.trim().length>0;
-const svgInstr=' REPRÉSENTATIONS VISUELLES : Pour un TABLEAU DE VARIATION, utilise le format simple (PAS LaTeX) :\n[[VAR:\nx: -∞ | 2 | +∞\nf\'(x): | - | 0 | + |\nf(x): +∞ | ↘ | -3 | ↗ | +∞\n]]\nSi le sujet comporte une courbe, trace-la en insérant un bloc au format EXACT :\n[[PLOT:\nx: [-5, 5]\ny: [-5, 5]\ncourbe: (expression de f(x) avec x comme variable, ex: exp(x)/x)\nasymptote: y=... ou x=...\ntangente: y=...\nbranche: (expression)\npoint: (x, y) Nom\n]]\nUtilise exp(), ln(), sqrt(), ^ pour les puissances. Ajoute asymptote/tangente/branche/point seulement si demandé. Pour une FIGURE GÉOMÉTRIQUE, dessine-la en SVG natif complet (<svg>...</svg>) avec sommets nommés, longueurs, angles, codages, vraies formes fermées (<polygon>/<path>), traits noirs sur fond blanc. N\'utilise jamais <img> ni \\boxed. Mets toutes les formules entre $ ... $.';
+const svgInstr=' REPRÉSENTATIONS VISUELLES : Pour un TABLEAU DE VARIATION, utilise le format simple (PAS LaTeX) :\n[[VAR:\nx: -∞ | 2 | +∞\nf\'(x): | - | 0 | + |\nf(x): +∞ | ↘ | -3 | ↗ | +∞\n]]\nValeur interdite a (asymptote verticale) : mets || à cette valeur dans f\'(x) et dans f(x), limite à gauche avant || et limite à droite après ||, par exemple : f(x): 1 | ↘ | -∞ || +∞ | ↘ | 1\nSi le sujet comporte une courbe, trace-la en insérant un bloc au format EXACT :\n[[PLOT:\nx: [-5, 5]\ny: [-5, 5]\ncourbe: (expression de f(x) avec x comme variable, ex: exp(x)/x)\nasymptote: y=... ou x=...\ntangente: y=...\nbranche: (expression)\npoint: (x, y) Nom\n]]\nUtilise exp(), ln(), sqrt(), ^ pour les puissances. Ajoute asymptote/tangente/branche/point seulement si demandé. Pour une FIGURE GÉOMÉTRIQUE, dessine-la en SVG natif complet (<svg>...</svg>) avec sommets nommés, longueurs, angles, codages, vraies formes fermées (<polygon>/<path>), traits noirs sur fond blanc. N\'utilise jamais <img> ni \\boxed. Mets toutes les formules entre $ ... $.';
 const system=hasAnswer
 ?`Tu es un professeur bienveillant et expert du système éducatif ivoirien (Côte d'Ivoire). ${langInstr2} Sois encourageant, précis et adapte ton feedback au niveau de l'élève. Donne toujours : 1) Note /20 justifiée 2) Points positifs 3) Erreurs expliquées 4) Conseils personnalisés. IMPORTANT : corrige la TOTALITÉ du sujet, tous les exercices ET tous les problèmes, sans en omettre aucun, même si le sujet est long (plusieurs pages).${svgInstr}`
 :`Tu es un professeur expert du système éducatif ivoirien (Côte d'Ivoire). ${langInstr2} Rédige un corrigé détaillé, clair et bien structuré. IMPORTANT : corrige la TOTALITÉ du sujet du début à la fin — TOUS les exercices ET TOUS les problèmes (y compris les études de fonctions, exponentielle, logarithme, etc.), sans en omettre aucun, même si le sujet fait plusieurs pages. Traite chaque question avec toutes les étapes de résolution et les réponses finales. Ne t'arrête pas avant d'avoir corrigé l'intégralité du sujet.${svgInstr}`;
@@ -4649,6 +4892,7 @@ function regGo(step){
   [1,2,3].forEach(i=>{
     const el=document.getElementById('reg-step'+i); if(el) el.style.display = (i===step)?'block':'none';
   });
+  if(step===3){ const rs=document.getElementById('reg-source'); if(rs && !rs.value && SOURCE_AUTO) rs.value=SOURCE_AUTO; }
   document.querySelectorAll('.reg-dot').forEach(d=>{
     const s=+d.getAttribute('data-s');
     d.style.background = s<=step ? '#FFD700' : 'rgba(255,255,255,0.15)';
@@ -4879,6 +5123,13 @@ async function doRegister(){
     }
     role = (regRole==='higher'||niveau==='superieur') ? 'university' : 'student';
   }
+  const source=String(document.getElementById('reg-source')?.value||'');
+  if(!['tiktok','facebook','whatsapp','ami','ecole','autre'].includes(source)){
+    showErr('Dites-nous comment vous avez connu Briton Science (une seule réponse suffit).');
+    const rs=document.getElementById('reg-source');
+    if(rs){ rs.style.borderColor='#ff6b6b'; rs.addEventListener('change',()=>{ rs.style.borderColor='rgba(255,215,0,0.15)'; },{once:true}); try{ rs.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
+    return;
+  }
   if(!supa){ showErr('Service indisponible, réessayez dans un instant.'); return; }
   if(err){ err.style.display='block'; err.style.color='#FFD700'; err.textContent='⏳ Création du compte en cours…'; }
   try{
@@ -4889,9 +5140,11 @@ async function doRegister(){
       id_type:idType, id_number:idNum,
       teacher_level: role==='teacher' ? regTeachLevel : null,
       whatsapp: whatsapp||null,
-      classe: classeExacte, filiere: filiere
+      classe: classeExacte, filiere: filiere,
+      source: source, source_auto: SOURCE_AUTO||null
     };
     // 1) Créer le compte Auth avec les métadonnées
+    memoriserSourceEnAttente(email, source);
     const {data, error} = await supa.auth.signUp({
       email, password:pass,
       options:{ data: metadata }
