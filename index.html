@@ -318,6 +318,8 @@ body.lp-verif #page-home{visibility:hidden}
 .fiche-statut.refuse{background:rgba(255,107,107,0.15);color:#ff9b9b;}
 .fiche-statut.attente{background:rgba(90,170,255,0.15);color:#9cc9ff;}
 .fiche-alerte{color:#ffb38a;}
+.fiche-test{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:8px;background:rgba(255,255,255,0.08);color:#c9c9dd;font-size:10.5px;font-weight:700;vertical-align:middle;}
+.fiche-btn-test{border-color:rgba(255,255,255,0.15);background:transparent;color:#9a9ab5;font-weight:600;}
 .fiche-btn.cadeau{border-color:rgba(255,215,0,0.5);background:rgba(255,215,0,0.1);color:#FFD700;}
 .fiche-info{margin-top:9px;padding:9px 11px;border-radius:9px;background:rgba(46,196,182,0.1);border:1px solid rgba(46,196,182,0.35);color:#8fe6de;font-size:12px;line-height:1.5;}
 .fiche-info .fiche-actions{margin-top:7px;}
@@ -3422,10 +3424,27 @@ function ficheStatut(u){
   return {code:'fini',txt:'⏳ Essai terminé le '+paieDate(u.essai_fin)};
 }
 function ficheFiltre(u,f){
+  if(f==='tests') return !!u.compte_test;
+  if(u.compte_test) return false;                 // les comptes de test ne comptent nulle part ailleurs
   if(f==='tous') return true;
   if(f==='sansclasse') return !u.classe&&u.role!=='teacher';
   const c=ficheStatut(u).code;
   return f==='fini' ? (c==='fini'||c==='attente') : c===f;
+}
+// Compte de test : retiré des statistiques et des compteurs (requête 14)
+async function marquerTest(id, oui){
+  if(!FICHE_ID.test(String(id))||FICHE.testEnCours) return;
+  const u=FICHE.liste.find(x=>x.id===id);
+  FICHE.testEnCours=id; render();
+  try{
+    const {error}=await supa.rpc('admin_marquer_test',{p_user:String(id),p_test:!!oui});
+    if(error) throw error;
+    if(u) u.compte_test=!!oui;
+    S.stats=null; S.statsError=''; S.statsLoading=false;   // les chiffres changent
+  }catch(e){
+    alert(paieRpcAbsente(e)?'Exécutez d\'abord « requete-14-references-tests.sql » dans Supabase.':'Erreur : '+String((e&&e.message)||e).slice(0,160));
+  }
+  FICHE.testEnCours=null; render();
 }
 // Offrir 3 jours d'essai (requête 13)
 async function offrirEssai(id){
@@ -3560,13 +3579,14 @@ function carteInscrit(u){
   const gen=Number(u.generations)||0, auj=Number(u.generations_aujourdhui)||0, gardes=Number(u.gardes)||0;
   const mail=u.email?`<a class="fiche-btn" href="${ficheAttr(ficheLienGmail(u.email,'Briton Science','Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science 🙂 '))}" target="_blank" rel="noopener">✉️ E-mail</a>`:'';
   return `<div class="fiche-carte${ouvert?' ouverte':''}">
-<div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
+<div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}${u.compte_test?' <span class="fiche-test">🧪 Compte de test</span>':''}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
 ${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHtml(String(u.classe_vue))}</div>`:''}
 ${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
 ${u.meme_telephone?`<div class="fiche-ligne fiche-alerte">📱 Même téléphone que : ${escHtml(String(u.meme_telephone))}</div>`:''}
 <div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
 <div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
+${('compte_test' in u)?`<div class="fiche-actions" style="margin-top:6px;"><button class="fiche-btn fiche-btn-test" onclick="marquerTest('${id}',${u.compte_test?'false':'true'})"${FICHE.testEnCours===id?' disabled':''}>${FICHE.testEnCours===id?'⏳…':u.compte_test?'↩️ Ce n\'est pas un test':'🧪 Marquer comme compte de test'}</button></div>`:''}
 ${ficheBlocOffre(u)}
 ${ouvert?ficheDetail(u):''}
 </div>`;
@@ -3582,14 +3602,14 @@ function majListeInscrits(){ const el=document.getElementById('fiches-liste'); i
 function buildFichesInscrits(){
   if(window.CURRENT_ROLE!=='admin') return '';
   if(!FICHE.charge&&!FICHE.enCours) setTimeout(chargerInscrits,0);
-  let h=`<div class="fiche-bloc" id="fiches-inscrits"><div class="fiche-titre">👥 Fiches des inscrits${FICHE.charge&&!FICHE.absent&&!FICHE.erreur?` <span class="fiche-nb">${FICHE.liste.length}</span>`:''}</div>`;
+  let h=`<div class="fiche-bloc" id="fiches-inscrits"><div class="fiche-titre">👥 Fiches des inscrits${FICHE.charge&&!FICHE.absent&&!FICHE.erreur?` <span class="fiche-nb">${FICHE.liste.filter(u=>!u.compte_test).length}</span>`:''}</div>`;
   if(FICHE.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour voir la classe, la filière et l'historique de chaque inscrit, exécutez « requete-12-fiches-inscrits.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
   if(!FICHE.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
   if(FICHE.erreur) return h+`<div class="paie-erreur">⚠️ ${escHtml(FICHE.erreur)}</div></div>`;
   const cpt=f=>FICHE.liste.filter(u=>ficheFiltre(u,f)).length;
   const chip=(f,lab)=>`<button class="fiche-filtre${FICHE.filtre===f?' actif':''}" onclick="FICHE.filtre='${f}';FICHE.nb=20;render()">${lab}<span>${cpt(f)}</span></button>`;
   return h+`<input class="fiche-recherche" type="search" placeholder="🔎 Nom, e-mail, WhatsApp, classe, filière, matière…" value="${ficheAttr(FICHE.recherche)}" oninput="FICHE.recherche=this.value;FICHE.nb=20;majListeInscrits()">
-<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('refuse','🚫 Refusés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}</div>
+<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('refuse','🚫 Refusés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}${FICHE.liste.some(u=>u.compte_test)?chip('tests','🧪 Tests'):''}</div>
 <div id="fiches-liste">${ficheListeHtml()}</div></div>`;
 }
 // ===== CLASSE EXACTE : demandée une fois aux inscrits d'avant la mise à jour (requête 12) =====
@@ -3692,6 +3712,7 @@ ${st.version>=4?card('📖',n(a.essais_utilises),'Essais avec un cours généré
 ${st.version>=2?`<div style="font-size:11px;color:#9aa;margin:-4px 0 14px;">🧪 Vos propres tests (administrateur) aujourd'hui : <b style="color:#fff;">${n(a.generations_admin)}</b> génération(s) — non comptés ci-dessus.</div>`
 :`<div class="tip-box" style="background:rgba(255,215,0,0.07);border:1px solid rgba(255,215,0,0.3);color:#f3d77a;">⚠️ Pour voir les requêtes à l'IA et vos tests à part, exécutez « requete-5-statistiques.sql » dans Supabase (SQL Editor > New query > Run).</div>`}
 <div class="app-label" style="margin-bottom:9px;">Depuis le début</div>
+${st.version>=5&&n(tt.comptes_test)?`<div style="font-size:11px;color:#9aa;margin:-4px 0 10px;">🧪 ${n(tt.comptes_test)} compte${n(tt.comptes_test)>1?'s':''} de test non compté${n(tt.comptes_test)>1?'s':''} dans ces chiffres.</div>`:''}
 <div class="stat-cards">
 ${card('👥',n(tt.comptes),'Comptes créés','#6C63FF')}
 ${card('✉️',n(tt.confirmes)+' <span style="font-size:12px;color:#888;">('+pct(tt.confirmes,tt.comptes)+')</span>','E-mails confirmés','#2EC4B6')}
@@ -5096,8 +5117,8 @@ function waveAwaitConfirm(){
   ov.innerHTML='<div style="width:100%;max-width:420px;margin:auto;background:#0c0c22;border:1px solid rgba(29,195,166,0.4);border-radius:18px;padding:30px 26px;text-align:center;">'
     +'<div style="font-size:38px;margin-bottom:8px;">📲</div>'
     +'<div style="font-family:Cinzel,serif;font-size:17px;font-weight:700;color:#19E89C;margin-bottom:10px;">Confirmer votre paiement</div>'
-    +'<div style="font-size:12px;color:#bbb;line-height:1.6;margin-bottom:16px;">Saisissez l\'identifiant de la transaction Wave (reçu par SMS après le paiement). Cela permet de vérifier et d\'activer votre formule '+info.label+'.</div>'
-    +'<input id="wave-txid" type="text" placeholder="Ex : TAKCI..." style="width:100%;padding:12px 14px;border-radius:9px;background:#15152e;border:1.5px solid rgba(25,232,156,0.3);color:#fff;font-size:14px;outline:none;box-sizing:border-box;margin-bottom:6px;">'
+    +'<div style="font-size:12px;color:#bbb;line-height:1.6;margin-bottom:16px;">Saisissez l\'identifiant de la transaction Wave. Pour le trouver : ouvrez votre application <b>Wave</b>, puis l\'<b>historique</b>, et touchez ce paiement ; l\'identifiant commence par <b>T_</b>. Cela permet de vérifier et d\'activer votre formule '+info.label+'.</div>'
+    +'<input id="wave-txid" type="text" placeholder="Ex : T_XEMRQYLNEKVJSK3E" style="width:100%;padding:12px 14px;border-radius:9px;background:#15152e;border:1.5px solid rgba(25,232,156,0.3);color:#fff;font-size:14px;outline:none;box-sizing:border-box;margin-bottom:6px;">'
     +'<div id="wave-confirm-msg" style="font-size:12px;color:#ffcb91;min-height:18px;margin-bottom:8px;"></div>'
     +'<button onclick="submitWavePayment()" style="width:100%;padding:14px;border:none;border-radius:10px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-family:Cinzel,serif;font-weight:700;font-size:13px;cursor:pointer;">Valider mon paiement</button>'
     +'<button onclick="document.getElementById(\'wave-pay-overlay\').style.display=\'none\'" style="width:100%;padding:10px;border:none;background:transparent;color:#777;font-size:12px;cursor:pointer;margin-top:8px;">Fermer</button>'
