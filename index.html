@@ -284,6 +284,59 @@ body.lp-verif #page-home{visibility:hidden}
   body[data-page="home"].lp-barre{padding-bottom:78px}
 }
 </style>
+<style id="fiches-css">
+/* Fiches des inscrits (administrateur, requête 12) */
+.fiche-bloc{margin:0 0 20px;padding:14px;border-radius:13px;background:rgba(108,99,255,0.06);border:1px solid rgba(108,99,255,0.3);}
+.fiche-titre{display:flex;align-items:center;gap:8px;font-family:'Cinzel',serif;font-size:14px;font-weight:700;color:#b9b2ff;margin-bottom:10px;}
+.fiche-nb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:#6C63FF;color:#fff;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:800;}
+.fiche-recherche{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;background:#15152e;border:1.5px solid rgba(108,99,255,0.35);color:#fff;font-size:14px;outline:none;margin-bottom:9px;}
+.fiche-filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+.fiche-filtre{padding:6px 10px;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#c8c8dc;font-size:11.5px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.fiche-filtre span{opacity:.7;margin-left:3px;}
+.fiche-filtre.actif{background:rgba(108,99,255,0.25);border-color:#6C63FF;color:#fff;font-weight:700;}
+.fiche-carte{padding:12px 13px;margin-bottom:9px;border-radius:11px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);font-size:12.5px;color:#d8d8ea;}
+.fiche-carte.ouverte{border-color:rgba(108,99,255,0.6);background:rgba(108,99,255,0.07);}
+.fiche-haut{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:5px;}
+.fiche-haut b{color:#fff;font-size:13.5px;}
+.fiche-statut{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap;}
+.fiche-statut.essai{background:rgba(255,215,0,0.12);color:#FFD700;}
+.fiche-statut.abonne{background:rgba(46,196,182,0.15);color:#5ee8da;}
+.fiche-statut.fini{background:rgba(255,255,255,0.07);color:#999;}
+.fiche-ligne{margin:3px 0;line-height:1.5;word-break:break-word;}
+.fiche-ligne b{color:#fff;}
+.fiche-vue{color:#a9c8ff;}
+.fiche-gris{color:#8a8aa3;font-size:11.5px;}
+.fiche-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+.fiche-btn{display:inline-block;padding:7px 11px;border-radius:8px;border:1px solid rgba(108,99,255,0.45);background:rgba(108,99,255,0.12);color:#d6d2ff;font-size:11.5px;font-weight:700;cursor:pointer;text-decoration:none;font-family:'DM Sans',sans-serif;}
+.fiche-btn.wa{border-color:rgba(37,211,102,0.5);background:rgba(37,211,102,0.1);color:#7ff0a8;}
+.fiche-detail{margin-top:11px;padding-top:10px;border-top:1px dashed rgba(255,255,255,0.12);}
+.fiche-infos{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:#b8b8cc;margin-bottom:6px;word-break:break-all;}
+.fiche-sous{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#b9b2ff;font-weight:700;margin:12px 0 6px;}
+.fiche-cours{display:flex;align-items:flex-start;gap:9px;padding:8px 9px;margin-bottom:6px;border-radius:9px;background:rgba(0,0,0,0.18);}
+.fiche-cours-ic{font-size:16px;line-height:1.2;}
+.fiche-cours-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.fiche-cours-txt b{color:#fff;font-size:12.5px;word-break:break-word;}
+.fiche-cours-txt span{font-size:11px;color:#b0b0c6;}
+.fiche-mini{flex-shrink:0;padding:5px 9px;border-radius:7px;border:1px solid rgba(255,215,0,0.4);background:rgba(255,215,0,0.08);color:#FFD700;font-size:11px;font-weight:700;cursor:pointer;}
+.fiche-jours{display:flex;flex-wrap:wrap;gap:6px;}
+.fiche-jours span{padding:4px 8px;border-radius:7px;background:rgba(255,255,255,0.05);font-size:11px;color:#c8c8dc;}
+.fiche-plus{width:100%;padding:10px;border-radius:9px;border:1px dashed rgba(108,99,255,0.5);background:transparent;color:#b9b2ff;font-size:12px;font-weight:700;cursor:pointer;}
+.fiche-lecteur{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.85);display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow-y:auto;}
+.fiche-lecteur-boite{width:100%;max-width:760px;background:#0c0c22;border:1px solid rgba(108,99,255,0.45);border-radius:14px;padding:14px 16px 20px;}
+.fiche-lecteur-haut{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px;color:#fff;font-size:14px;}
+.fiche-lecteur-haut button{flex-shrink:0;padding:6px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#ddd;font-size:12px;cursor:pointer;}
+.fiche-lecteur-info{font-size:11.5px;color:#9a9ab5;margin-bottom:12px;}
+.fiche-lecteur-texte{font-size:14px;line-height:1.9;}
+/* « Ta classe exacte » : demandée une fois aux inscrits d'avant la mise à jour */
+.classe-carte{padding:12px 14px;margin-bottom:14px;border-radius:11px;background:rgba(108,99,255,0.08);border:1px solid rgba(108,99,255,0.4);font-size:12.5px;color:#d8d8ea;}
+.classe-carte b{color:#fff;}
+.classe-carte select,.classe-carte input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;background:#15152e;border:1.5px solid rgba(108,99,255,0.35);color:#fff;font-size:14px;outline:none;margin-top:8px;}
+.classe-actions{display:flex;gap:8px;margin-top:10px;}
+.classe-actions button{flex:1;padding:10px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.classe-ok{border:none;background:linear-gradient(135deg,#6C63FF,#2EC4B6);color:#fff;}
+.classe-tard{border:1px solid rgba(255,255,255,0.15);background:transparent;color:#999;}
+.classe-msg{font-size:12px;margin-top:8px;}
+</style>
 <style id="paiements-css">
 /* Paiements à vérifier (administrateur) */
 .paie-badge{align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:#ff6b6b;color:#fff;font-size:10px;font-weight:800;vertical-align:1px;}
@@ -562,6 +615,11 @@ return false;
       <div id="reg-classBlock" style="display:none;margin-top:14px;">
         <label id="reg-classLabel" style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Votre classe exacte</label>
         <select id="reg-classe" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;"></select>
+        <div id="reg-filiereBlock" style="display:none;margin-top:12px;">
+          <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Votre filière</label>
+          <input id="reg-filiere" type="text" list="reg-filieres" maxlength="80" autocomplete="off" placeholder="Ex. : Droit, Biologie, Économie, Informatique…" style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
+          <datalist id="reg-filieres"><option value="Droit"><option value="Sciences économiques"><option value="Gestion"><option value="Comptabilité"><option value="Finance"><option value="Marketing"><option value="Ressources humaines"><option value="Logistique"><option value="Communication"><option value="Informatique"><option value="Mathématiques"><option value="Physique"><option value="Chimie"><option value="Biologie"><option value="Biochimie"><option value="Géologie"><option value="Agronomie"><option value="Médecine"><option value="Pharmacie"><option value="Odontologie"><option value="Sciences infirmières"><option value="Génie civil"><option value="Électrotechnique"><option value="Électronique"><option value="Mécanique"><option value="Lettres modernes"><option value="Anglais"><option value="Allemand"><option value="Espagnol"><option value="Histoire"><option value="Géographie"><option value="Philosophie"><option value="Sociologie"><option value="Psychologie"><option value="Sciences de l'éducation"><option value="Criminologie"></datalist>
+        </div>
       </div>
 
       <div id="reg-teacherBlock" style="display:none;margin-top:14px;">
@@ -2743,7 +2801,7 @@ const topBar = (window.CURRENT_ROLE==='admin')
 : `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
 <span style="font-size:11px;color:#8888aa;font-family:'Cinzel',serif;letter-spacing:1px;">${roleLabel()==='Professeur'?'🏫':isHigherStudent()?'🎓':'🎒'} ${roleLabel()}</span>
 ${estInvite()?`<button class="back-btn" style="margin:0;color:#FFD700;border-color:rgba(255,215,0,0.45);" onclick="openRegister()">🎁 Créer mon compte</button>`:`<button class="back-btn" style="margin:0;" onclick="doLogout()">⏻ Déconnexion</button>`}
-</div>${accessInfo}`;
+</div>${accessInfo}${buildCarteClasse()}`;
 return `
 <div style="animation:fadeUp 0.4s ease both;">
 ${topBar}
@@ -3322,6 +3380,172 @@ function buildPaiementsAVerifier(){
   if(PAIE.recents.length) h+=`<details class="paie-recents"${PAIE.recentsOuverts?' open':''} ontoggle="PAIE.recentsOuverts=this.open"><summary>Dernières décisions (${PAIE.recents.length})</summary>${PAIE.recents.map((p,i)=>ligneRecente(p,i)).join('')}</details>`;
   return h+'</div>';
 }
+// ===== FICHES DES INSCRITS (réservé à l'administrateur, requête 12) =====
+// Pour chaque inscrit : sa classe exacte et sa filière, ce qu'il a généré (titres, matières, dates), son activité jour par jour et ses paiements.
+const FICHE={charge:false,enCours:false,absent:false,erreur:'',liste:[],recherche:'',filtre:'tous',nb:20,ouvert:null,detail:null,detailErreur:''};
+const FICHE_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function ficheSansAccent(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+function ficheAttr(s){ return escHtml(String(s||'')).replace(/"/g,'&quot;'); }
+function ficheStatut(u){
+  const now=Date.now(), pf=u.plan_fin?new Date(u.plan_fin).getTime():0, ef=u.essai_fin?new Date(u.essai_fin).getTime():0;
+  if(u.plan&&u.plan!=='free'&&pf>now) return {code:'abonne',txt:'⭐ '+paieFormule(u.plan)+' · jusqu\'au '+paieDate(u.plan_fin)};
+  if(ef>now) return {code:'essai',txt:'🎁 Essai jusqu\'au '+paieDate(u.essai_fin)};
+  return {code:'fini',txt:'⏳ Accès terminé'};
+}
+function ficheFiltre(u,f){ return f==='tous'?true:f==='sansclasse'?(!u.classe&&u.role!=='teacher'):ficheStatut(u).code===f; }
+function ficheListeFiltree(){
+  const q=ficheSansAccent(FICHE.recherche).trim();
+  return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau].join(' ')).includes(q)));
+}
+async function chargerInscrits(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||FICHE.enCours) return;
+  FICHE.enCours=true; FICHE.erreur='';
+  try{
+    const {data,error}=await supa.rpc('admin_inscrits');
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):data;
+    FICHE.liste=Array.isArray(d)?d:[]; FICHE.absent=false;
+  }catch(e){
+    if(paieRpcAbsente(e)) FICHE.absent=true;
+    else FICHE.erreur=/ACCES_REFUSE/.test(String(e&&e.message))?'Réservé à l\'administrateur.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  FICHE.enCours=false; FICHE.charge=true;
+  if(S.tab===3) render();
+}
+async function ouvrirFiche(id){
+  if(!FICHE_ID.test(String(id))) return;
+  if(FICHE.ouvert===id){ FICHE.ouvert=null; FICHE.detail=null; render(); return; }
+  FICHE.ouvert=id; FICHE.detail=null; FICHE.detailErreur=''; render();
+  try{
+    const {data,error}=await supa.rpc('admin_fiche_inscrit',{p_user:String(id)});
+    if(error) throw error;
+    if(FICHE.ouvert!==id) return;
+    FICHE.detail=(typeof data==='string')?JSON.parse(data):(data||{});
+  }catch(e){
+    if(FICHE.ouvert===id) FICHE.detailErreur=paieRpcAbsente(e)?'Exécutez « requete-12-fiches-inscrits.sql » dans Supabase.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  if(FICHE.ouvert===id && S.tab===3) render();
+}
+function fermerLecteurInscrit(){ const o=document.getElementById('fiche-lecteur'); if(o) o.remove(); }
+async function lireCoursInscrit(hid){
+  if(!FICHE_ID.test(String(hid))) return;
+  fermerLecteurInscrit();
+  const o=document.createElement('div'); o.id='fiche-lecteur'; o.className='fiche-lecteur';
+  o.innerHTML='<div class="fiche-lecteur-boite"><div class="fiche-lecteur-haut"><b>⏳ Chargement…</b><button onclick="fermerLecteurInscrit()">✕ Fermer</button></div></div>';
+  document.body.appendChild(o);
+  try{
+    const {data,error}=await supa.rpc('admin_contenu_historique',{p_id:String(hid)});
+    if(error) throw error;
+    const c=(typeof data==='string')?JSON.parse(data):(data||{});
+    const ty=HISTO_TYPES[c.type]||{ic:'📄',lab:'Document'};
+    const corps=(c.sujet?'<h2>Énoncé</h2>'+mdFormat(String(c.sujet))+'<hr>':'')+mdFormat(String(c.contenu||''));
+    o.innerHTML='<div class="fiche-lecteur-boite"><div class="fiche-lecteur-haut"><b>'+ty.ic+' '+escHtml(String(c.titre||ty.lab))+'</b><button onclick="fermerLecteurInscrit()">✕ Fermer</button></div>'
+      +'<div class="fiche-lecteur-info">'+escHtml(ty.lab)+(c.classe?' · '+escHtml(String(c.classe)):'')+(c.matiere?' · '+escHtml(String(c.matiere)):'')+' · '+paieDate(c.le)+'</div>'
+      +'<div class="result-content fiche-lecteur-texte">'+corps+'</div></div>';
+    if(window.MathJax&&window.MathJax.typesetPromise) window.MathJax.typesetPromise([o]).catch(()=>{});
+  }catch(e){
+    const b=o.querySelector('b'); if(b) b.textContent='⚠️ '+(paieRpcAbsente(e)?'Exécutez « requete-12-fiches-inscrits.sql » dans Supabase.':String((e&&e.message)||e).slice(0,160));
+  }
+}
+function ficheLienWhatsApp(u){
+  const num=String(u.whatsapp||'').replace(/\D/g,''), nom=String(u.nom||'').trim();
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent('Bonjour'+(nom?' '+nom:'')+', ici Briton Science 🙂 ');
+}
+function ficheDetail(u){
+  if(FICHE.detailErreur) return `<div class="paie-erreur" style="margin-top:10px;">⚠️ ${escHtml(FICHE.detailErreur)}</div>`;
+  const d=FICHE.detail;
+  if(!d) return `<div class="fiche-gris" style="margin-top:10px;">⏳ Chargement de l'historique…</div>`;
+  const hist=d.historique||[], jours=d.jours||[], paie=d.paiements||[];
+  const infos=[u.email?'✉️ '+escHtml(String(u.email)):'', u.whatsapp?'📱 '+escHtml(String(u.whatsapp)):'', u.age?'🎂 '+escHtml(String(u.age))+' ans':'',
+    '🔑 Dernière connexion : '+paieDate(u.derniere_connexion), u.confirme?'✅ E-mail confirmé':'✉️ E-mail non confirmé'].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
+  let h=`<div class="fiche-detail"><div class="fiche-infos">${infos}</div><div class="fiche-sous">📚 Ce qui a été généré (${hist.length})</div>`;
+  h+=hist.length?hist.map(x=>{
+      const ty=HISTO_TYPES[x.type]||{ic:'📄',lab:String(x.type||'')}, hid=String(x.id||'');
+      return `<div class="fiche-cours"><span class="fiche-cours-ic">${ty.ic}</span><div class="fiche-cours-txt"><b>${escHtml(String(x.titre||ty.lab))}</b><span>${escHtml(ty.lab)}${x.matiere?' · '+escHtml(String(x.matiere)):''} · ${paieDate(x.le)}</span>${x.classe?`<span class="fiche-gris">${escHtml(String(x.classe))}</span>`:''}</div>${FICHE_ID.test(hid)?`<button class="fiche-mini" onclick="lireCoursInscrit('${hid}')">👁️ Lire</button>`:''}</div>`;
+    }).join('')
+    :`<div class="fiche-gris">Rien dans « Mes cours » pour l'instant (rien généré depuis le 3 décembre, ou cours supprimés).</div>`;
+  h+=`<div class="fiche-sous">⚡ Générations jour par jour</div>`;
+  h+=jours.length?`<div class="fiche-jours">${jours.map(j=>{const s=String(j.jour||'');return `<span>${s.slice(8,10)}/${s.slice(5,7)} : <b>${Number(j.generations)||0}</b></span>`;}).join('')}</div>`:`<div class="fiche-gris">Aucune génération.</div>`;
+  h+=`<div class="fiche-sous">💳 Paiements</div>`;
+  h+=paie.length?paie.map(q=>`<div class="fiche-ligne">${q.statut==='confirmed'?'✅':q.statut==='rejected'?'❌':'⏳'} ${escHtml(paieFormule(q.formule))} · ${escHtml(paieMontant(q.montant))} · ${paieDate(q.le)} · <code>${escHtml(String(q.reference||'—'))}</code></div>`).join(''):`<div class="fiche-gris">Aucun paiement.</div>`;
+  return h+'</div>';
+}
+function carteInscrit(u){
+  const id=String(u.id||''); if(!FICHE_ID.test(id)) return '';
+  const st=ficheStatut(u), ouvert=FICHE.ouvert===id;
+  const dec=[u.classe,u.filiere?'filière '+u.filiere:''].filter(Boolean).join(' · ');
+  const gen=Number(u.generations)||0, auj=Number(u.generations_aujourdhui)||0, gardes=Number(u.gardes)||0;
+  const mail=u.email?`<a class="fiche-btn" href="mailto:${ficheAttr(u.email)}">✉️ E-mail</a>`:'';
+  return `<div class="fiche-carte${ouvert?' ouverte':''}">
+<div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
+<div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
+${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHtml(String(u.classe_vue))}</div>`:''}
+${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
+<div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
+<div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}</div>
+${ouvert?ficheDetail(u):''}
+</div>`;
+}
+function ficheListeHtml(){
+  const l=ficheListeFiltree();
+  if(!l.length) return `<div class="paie-vide">Aucun inscrit ne correspond.</div>`;
+  const reste=l.length-FICHE.nb;
+  return l.slice(0,FICHE.nb).map(carteInscrit).join('')
+    +(reste>0?`<button class="fiche-plus" onclick="FICHE.nb+=20;majListeInscrits()">Voir ${Math.min(20,reste)} de plus (${reste} restant${reste>1?'s':''})</button>`:'');
+}
+function majListeInscrits(){ const el=document.getElementById('fiches-liste'); if(el) el.innerHTML=ficheListeHtml(); }
+function buildFichesInscrits(){
+  if(window.CURRENT_ROLE!=='admin') return '';
+  if(!FICHE.charge&&!FICHE.enCours) setTimeout(chargerInscrits,0);
+  let h=`<div class="fiche-bloc" id="fiches-inscrits"><div class="fiche-titre">👥 Fiches des inscrits${FICHE.charge&&!FICHE.absent&&!FICHE.erreur?` <span class="fiche-nb">${FICHE.liste.length}</span>`:''}</div>`;
+  if(FICHE.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour voir la classe, la filière et l'historique de chaque inscrit, exécutez « requete-12-fiches-inscrits.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
+  if(!FICHE.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
+  if(FICHE.erreur) return h+`<div class="paie-erreur">⚠️ ${escHtml(FICHE.erreur)}</div></div>`;
+  const cpt=f=>FICHE.liste.filter(u=>ficheFiltre(u,f)).length;
+  const chip=(f,lab)=>`<button class="fiche-filtre${FICHE.filtre===f?' actif':''}" onclick="FICHE.filtre='${f}';FICHE.nb=20;render()">${lab}<span>${cpt(f)}</span></button>`;
+  return h+`<input class="fiche-recherche" type="search" placeholder="🔎 Nom, e-mail, WhatsApp, classe, filière, matière…" value="${ficheAttr(FICHE.recherche)}" oninput="FICHE.recherche=this.value;FICHE.nb=20;majListeInscrits()">
+<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}</div>
+<div id="fiches-liste">${ficheListeHtml()}</div></div>`;
+}
+// ===== CLASSE EXACTE : demandée une fois aux inscrits d'avant la mise à jour (requête 12) =====
+const CLASSE_FORM={classe:'',filiere:'',msg:'',occupe:false};
+function carteClasseVisible(){
+  if(estInvite()||window.CURRENT_ROLE==='admin'||window.CURRENT_ROLE==='teacher') return false;
+  const p=window.CURRENT_PROFILE;
+  if(!p||p.role==='teacher'||!('classe' in p)||p.classe) return false;   // colonne absente (requête 12 pas exécutée) ou classe déjà connue
+  try{ if(sessionStorage.getItem('bs_classe_plus_tard')==='1') return false; }catch(e){}
+  return true;
+}
+function buildCarteClasse(){
+  if(!carteClasseVisible()) return '';
+  const p=window.CURRENT_PROFILE, sup=p.niveau==='superieur';
+  const classes=REG_CLASSES[p.niveau]||[].concat(REG_CLASSES.primaire,REG_CLASSES.college,REG_CLASSES.lycee,REG_CLASSES.superieur);
+  const opts='<option value="">— Choisis ta classe —</option>'+classes.map(c=>`<option value="${ficheAttr(c)}"${CLASSE_FORM.classe===c?' selected':''}>${escHtml(c)}</option>`).join('');
+  return `<div class="classe-carte">
+<div>📝 <b>Quelle est ta classe exacte${sup?' et ta filière':''} ?</b></div>
+<div class="fiche-gris" style="margin-top:3px;">Une seule fois : ça nous aide à mieux te répondre et à préparer des cours adaptés à toi.</div>
+<select onchange="CLASSE_FORM.classe=this.value">${opts}</select>
+${sup?`<input type="text" list="reg-filieres" maxlength="80" autocomplete="off" placeholder="Ta filière (ex. : Droit, Biologie, Économie…)" value="${ficheAttr(CLASSE_FORM.filiere)}" oninput="CLASSE_FORM.filiere=this.value">`:''}
+${CLASSE_FORM.msg?`<div class="classe-msg" style="color:#ff9b9b;">${escHtml(CLASSE_FORM.msg)}</div>`:''}
+<div class="classe-actions"><button class="classe-ok" onclick="enregistrerClasse()"${CLASSE_FORM.occupe?' disabled':''}>${CLASSE_FORM.occupe?'⏳ Enregistrement…':'✓ Enregistrer'}</button><button class="classe-tard" onclick="classePlusTard()">Plus tard</button></div>
+</div>`;
+}
+function classePlusTard(){ try{ sessionStorage.setItem('bs_classe_plus_tard','1'); }catch(e){} render(); }
+async function enregistrerClasse(){
+  const p=window.CURRENT_PROFILE; if(!p||CLASSE_FORM.occupe) return;
+  const sup=p.niveau==='superieur', c=String(CLASSE_FORM.classe||'').trim(), f=String(CLASSE_FORM.filiere||'').trim().slice(0,80);
+  if(!c){ CLASSE_FORM.msg='Choisis ta classe dans la liste.'; render(); return; }
+  if(sup && f.length<2){ CLASSE_FORM.msg='Écris ta filière (ex. : Droit, Biologie, Économie…).'; render(); return; }
+  CLASSE_FORM.occupe=true; CLASSE_FORM.msg=''; render();
+  try{
+    const {error}=await supa.rpc('enregistrer_classe',{p_classe:c,p_filiere:sup?f:null});
+    if(error) throw error;
+    p.classe=c; p.filiere=sup?f:null;
+  }catch(e){
+    CLASSE_FORM.msg=paieRpcAbsente(e)?'Service en cours de mise à jour, réessaie plus tard.':'Impossible d\'enregistrer pour le moment. Réessaie.';
+  }
+  CLASSE_FORM.occupe=false; render();
+}
 // ===== STATISTIQUES (réservé à l'administrateur) =====
 async function loadStats(){
   S.statsLoading=true; S.statsError='';
@@ -3361,9 +3585,10 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="PAIE.charge=false;PAIE.erreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
+  h+=buildFichesInscrits();
   if(S.statsError) return h+`<div class="tip-box" style="background:rgba(255,107,107,0.08);border:1px solid rgba(255,107,107,0.3);color:#ff9b9b;">⚠️ ${escHtml(S.statsError)}</div></div>`;
   if(!S.stats) return h+`<div style="text-align:center;padding:40px;color:#FFD700;"><span class="loading-dots"><span></span><span></span><span></span></span><div style="font-size:12px;color:#888;margin-top:10px;">Chargement des statistiques…</div></div></div>`;
   const st=S.stats, a=st.aujourdhui||{}, tt=st.totaux||{};
@@ -4177,6 +4402,7 @@ async function doLogin(){
         teacher_verified: false,
         teacher_level: meta.teacher_level||null,
         whatsapp: meta.whatsapp||null,
+        classe: meta.classe||null, filiere: meta.filiere||null,
         temp_access_expires_at: (prof && prof.temp_access_expires_at) ? prof.temp_access_expires_at : null,
         updated_at: new Date().toISOString()
       };
@@ -4416,6 +4642,7 @@ function regOnAge(){
   });
   cs.onchange=function(){ if(this.value) regLevel=this.value.split('|')[0]; };
   cb.style.display='block';
+  const fb=document.getElementById('reg-filiereBlock'); if(fb) fb.style.display=(regRole==='higher')?'block':'none';
 }
 
 // Numéro WhatsApp (facultatif) : renvoie '' si vide, le numéro au format +225XXXXXXXXXX, ou null s'il est invalide
@@ -4434,9 +4661,9 @@ function normaliserWhatsApp(v){
 // Enregistre le profil ; si une colonne récente n'existe pas encore dans Supabase, on réessaie sans elle
 async function upsertProfilSur(data){
   let res=await supa.from('profiles').upsert(data,{onConflict:'id'});
-  for(let i=0;i<2 && res.error;i++){
+  for(let i=0;i<4 && res.error;i++){
     const m=String(res.error.message||'');
-    const col=['whatsapp','teacher_level'].find(c=>m.includes(c) && c in data);
+    const col=['whatsapp','teacher_level','classe','filiere'].find(c=>m.includes(c) && c in data);
     if(!col) break;
     delete data[col];
     res=await supa.from('profiles').upsert(data,{onConflict:'id'});
@@ -4485,7 +4712,7 @@ async function doRegister(){
   // Validations
   if(!verifierEtape1()) return;   // revient à l'étape 1 et montre la case à corriger
   const whatsapp=normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value);
-  let age=null, niveau=null, idType=null, idNum=null, role='student';
+  let age=null, niveau=null, idType=null, idNum=null, role='student', classeExacte=null, filiere=null;
   if(regRole==='teacher'){
     role='teacher';
     if(!regTeachLevel){ showErr('Veuillez choisir le niveau où vous enseignez.'); return; }
@@ -4498,6 +4725,12 @@ async function doRegister(){
     if(!age){ showErr('Veuillez indiquer votre date de naissance complète (jour, mois et année).'); return; }
     if(!regLevel){ showErr('Veuillez sélectionner votre classe exacte.'); return; }
     niveau=regLevel;
+    classeExacte=(String(document.getElementById('reg-classe')?.value||'').split('|')[1]||'').trim()||null;
+    if(!classeExacte){ showErr('Veuillez sélectionner votre classe exacte.'); return; }
+    if(regRole==='higher'||niveau==='superieur'){
+      filiere=(document.getElementById('reg-filiere')?.value||'').trim().slice(0,80)||null;
+      if(!filiere||filiere.length<2){ showErr('Indiquez votre filière (ex. : Droit, Biologie, Économie…).'); return; }
+    }
     // Vérification de cohérence âge ↔ niveau (sécurité)
     const validLevels=regLevelsForAge(age);
     if(!validLevels.includes(niveau)){
@@ -4516,7 +4749,8 @@ async function doRegister(){
       full_name:name, role:role, age:age, niveau:niveau,
       id_type:idType, id_number:idNum,
       teacher_level: role==='teacher' ? regTeachLevel : null,
-      whatsapp: whatsapp||null
+      whatsapp: whatsapp||null,
+      classe: classeExacte, filiere: filiere
     };
     // 1) Créer le compte Auth avec les métadonnées
     const {data, error} = await supa.auth.signUp({
@@ -4566,6 +4800,7 @@ async function doRegister(){
       teacher_verified: false,
       teacher_level: role==='teacher' ? regTeachLevel : null,
       whatsapp: whatsapp||null,
+      classe: classeExacte, filiere: filiere,
       temp_access_expires_at: tempExpiry,
       updated_at:new Date().toISOString()
     };
