@@ -169,9 +169,14 @@ async function usageAllowed(){
   const p = window.CURRENT_PROFILE, st = planStatus(p);
   try{
     const today = new Date().toISOString().slice(0,10);
-    const {data} = await supa.from('usage_daily').select('generations').eq('user_id', p.id).eq('day', today).maybeSingle();
-    const used = data ? data.generations : 0;
-    if(used >= st.limit){ showQuotaReached(st.limit, st.paid); return false; }
+    // select('*') : marche avant comme après la requête 15 (colonne « payees »)
+    const {data} = await supa.from('usage_daily').select('*').eq('user_id', p.id).eq('day', today).maybeSingle();
+    const total = data ? (Number(data.generations)||0) : 0;
+    const payees = (data && typeof data.payees==='number') ? data.payees : null;
+    // Formule payante : seules les générations faites avec la formule comptent (les cours de l'essai ne sont plus déduits).
+    // Essai : le total du jour moins les générations payées.
+    const used = payees===null ? total : (st.paid ? payees : Math.max(0, total-payees));
+    if(used >= st.limit){ showQuotaReached(st.limit, st.paid, p); return false; }
   }catch(e){ console.warn('quota', e); }
   return true;
 }
@@ -189,15 +194,43 @@ async function countUsage(){
     await new Promise(r=>setTimeout(r,1500));
   }
 }
-function showQuotaReached(limit, paid){
+// Ce que veut dire « génération » pour un élève
+function libQuota(n){ return n+' cours, exercices ou corrigés par jour'; }
+// Quand le compteur repart à zéro : minuit (heure de Côte d'Ivoire = heure UTC du compteur)
+function quotaReprise(){
+  const now=new Date();
+  const minuit=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
+  const ms=minuit-now, h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
+  const heure=minuit.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  return {minuit, quand:(heure==='00:00'?'minuit':heure), dans:(h>0?h+' h '+String(m).padStart(2,'0'):m+' min')};
+}
+function showQuotaReached(limit, paid, p){
+  p = p || window.CURRENT_PROFILE || {};
+  const r=quotaReprise();
+  let texte, proposerFormules=!paid;
+  if(paid){
+    const nom = p.role==='teacher' ? 'votre abonnement' : ({day:'votre Pass Jour',week:'votre Pass Semaine',month:'votre formule mensuelle'}[p.plan]||'votre formule');
+    const fin = p.plan_expires_at ? new Date(p.plan_expires_at) : null;
+    const finAvantMinuit = !!(fin && fin.getTime()<=r.minuit.getTime());
+    texte='Vous avez utilisé les <b>'+limit+'</b> générations prévues par jour avec '+nom+' (une génération = un cours, un exercice ou un corrigé).<br><br>';
+    if(finAvantMinuit){
+      texte+='Votre formule se termine aujourd\'hui à <b>'+fin.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'</b>. Pour continuer, choisissez une nouvelle formule.';
+      proposerFormules=true;
+    } else {
+      texte+='Le compteur repart à zéro à <b>'+r.quand+'</b> (dans '+r.dans+').'
+        +(fin?' '+nom.charAt(0).toUpperCase()+nom.slice(1)+' reste valable jusqu\'au <b>'+fin.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'</b> : vous aurez de nouveau '+limit+' générations dès '+r.quand+'.':'');
+    }
+  } else {
+    texte='Vous avez utilisé vos <b>'+limit+'</b> générations d\'aujourd\'hui pendant l\'essai gratuit (une génération = un cours, un exercice ou un corrigé).<br><br>'
+      +'Le compteur repart à zéro à <b>'+r.quand+'</b> (dans '+r.dans+'). Pour en avoir davantage dès maintenant, choisissez une formule.';
+  }
   let ov=document.getElementById('quota-overlay');
   if(!ov){ ov=document.createElement('div'); ov.id='quota-overlay'; ov.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;font-family:DM Sans,sans-serif;padding:20px;'; document.body.appendChild(ov); }
   ov.innerHTML='<div style="max-width:400px;width:100%;background:#0c0c22;border:1px solid rgba(255,215,0,0.3);border-radius:16px;padding:28px 24px;text-align:center;">'
     +'<div style="font-size:40px;margin-bottom:8px;">📚</div>'
     +'<div style="font-family:Cinzel,serif;font-size:17px;color:#FFD700;font-weight:700;margin-bottom:10px;">Limite du jour atteinte</div>'
-    +'<div style="font-size:13px;color:#ccc;line-height:1.7;margin-bottom:18px;">Vous avez utilisé vos '+limit+' générations d\'aujourd\'hui'
-    +(paid?'. Revenez demain pour continuer.':' pendant l\'essai gratuit. Revenez demain, ou choisissez une formule pour en avoir davantage.')+'</div>'
-    +(paid?'':'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\';showAccessExpired()" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-weight:700;cursor:pointer;margin-bottom:8px;">💳 Voir les formules</button>')
+    +'<div id="quota-texte" style="font-size:13px;color:#ccc;line-height:1.7;margin-bottom:18px;">'+texte+'</div>'
+    +(!proposerFormules?'':'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\';showAccessExpired()" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-weight:700;cursor:pointer;margin-bottom:8px;">💳 Voir les formules</button>')
     +'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\'" style="width:100%;padding:11px;border:1px solid rgba(255,255,255,0.15);border-radius:10px;background:transparent;color:#999;cursor:pointer;">Fermer</button></div>';
   ov.style.display='flex';
 }
@@ -4268,7 +4301,7 @@ function buildAccessBanner(){
         planName=planNames[p.plan]||'Pro';
       }
       const reste = days>0 ? days+' jour'+(days>1?'s':'')+' '+hours+'h' : hours+'h';
-      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;">⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+'</div>';
+      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+' · '+libQuota(planStatus(p).limit)+'</span></div>';
     }
   }
   // Essai gratuit (en jours)
@@ -4282,7 +4315,7 @@ function buildAccessBanner(){
       const reste = d>0 ? d+' j '+h+' h' : (h>0 ? h+'h'+(m<10?'0':'')+m : m+' min');
       const btnLabel = window.CURRENT_ROLE==='teacher' ? 'M\'abonner' : 'Passer Pro';
       return out+'<div style="background:linear-gradient(135deg,rgba(255,215,0,0.13),rgba(255,215,0,0.04));border:1px solid rgba(255,215,0,0.3);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#FFD700;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
-        +'<span>🎁 Essai gratuit — <b>'+reste+'</b> restant(s) · '+TRIAL_DAILY_LIMIT+' générations/jour</span>'
+        +'<span>🎁 Essai gratuit — <b>'+reste+'</b> restant(s) · '+libQuota(TRIAL_DAILY_LIMIT)+'</span>'
         +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:7px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;">'+btnLabel+'</button>'
         +'</div>';
     }
@@ -5018,12 +5051,12 @@ function showAccessExpired(isTest){
     const tp=TEACHER_PLANS[tl]||TEACHER_PLANS.college_lycee;
     selectedPlan='month';
     introText='Pour continuer à créer vos cours et exercices, souscrivez à votre abonnement enseignant :';
-    plansHtml=planRow('💼',tp.label,'30 jours · '+PAID_DAILY_LIMIT.teacher+' générations/jour',tp.amount.toLocaleString('fr-FR')+' FCFA','month');
+    plansHtml=planRow('💼',tp.label,'30 jours · '+libQuota(PAID_DAILY_LIMIT.teacher),tp.amount.toLocaleString('fr-FR')+' FCFA','month');
     payBtnLabel='💳 M\'abonner avec Wave';
   } else {
     introText='Pour continuer à générer des cours et exercices, choisissez une formule :';
     const g=studentGrid(), f=n=>n.toLocaleString('fr-FR')+' FCFA';
-    const lim=(g===STUDENT_PRICES.base?PAID_DAILY_LIMIT.base:PAID_DAILY_LIMIT.avance)+' générations/jour';
+    const lim=libQuota(g===STUDENT_PRICES.base?PAID_DAILY_LIMIT.base:PAID_DAILY_LIMIT.avance);
     plansHtml=planRow('⏱️','Pass Jour','24 heures · '+lim,f(g.day),'day')
       +planRow('📅','Pass Semaine','7 jours · '+lim,f(g.week),'week')
       +planRow('⭐','Pro Mensuel','30 jours · '+lim,f(g.month),'month');
