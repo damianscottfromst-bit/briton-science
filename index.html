@@ -1183,7 +1183,17 @@ function majNav(){
   try{ if(c && typeof deferredPrompt!=='undefined' && deferredPrompt){ const b=document.getElementById('pwa-banner'); if(b && !b.dataset.vu){ b.dataset.vu='1'; setTimeout(()=>{ b.style.display='flex'; },2500); } } }catch(e){}
 }
 function finVerifSession(){ document.body.classList.remove('lp-verif'); majNav(); }
-function apresConnexion(){ if(typeof synchroniserSource==='function') setTimeout(synchroniserSource,800); showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
+// « Dernière activité » (requête 17) : l'élève a ouvert l'application ou y est revenu (au plus un signal toutes les 5 minutes)
+let ACT_DERNIER_SIGNAL=0;
+function signalerActivite(){
+  try{
+    if(!supa||!window.CURRENT_PROFILE||(typeof estInvite==='function'&&estInvite())) return;
+    const t=Date.now(); if(t-ACT_DERNIER_SIGNAL<5*60e3) return; ACT_DERNIER_SIGNAL=t;
+    Promise.resolve(supa.rpc('signaler_activite')).catch(()=>{});
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') signalerActivite(); });
+function apresConnexion(){ setTimeout(signalerActivite,1500); if(typeof synchroniserSource==='function') setTimeout(synchroniserSource,800); showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
 window.addEventListener('scroll', majBarreAccueil, {passive:true});
 // Session déjà enregistrée sur cet appareil ? On cache l'accueil le temps de la vérifier (pas de clignotement)
 try{ if(Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))) document.body.classList.add('lp-verif'); }catch(e){}
@@ -3699,7 +3709,7 @@ function ficheDetail(u){
   if(!d) return `<div class="fiche-gris" style="margin-top:10px;">⏳ Chargement de l'historique…</div>`;
   const hist=d.historique||[], jours=d.jours||[], paie=d.paiements||[];
   const infos=[u.email?'✉️ '+escHtml(String(u.email)):'', u.whatsapp?'📱 '+escHtml(String(u.whatsapp)):'', u.age?'🎂 '+escHtml(String(u.age))+' ans':'',
-    '🔑 Dernière connexion : '+paieDate(u.derniere_connexion), u.confirme?'✅ E-mail confirmé':'✉️ E-mail non confirmé'].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
+    '🕒 Dernière activité : '+paieDate(derniereActivite(u)), u.confirme?'✅ E-mail confirmé':'✉️ E-mail non confirmé'].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
   let h=`<div class="fiche-detail"><div class="fiche-infos">${infos}</div>${ficheSourceChoix(u)}<div class="fiche-sous">📚 Ce qui a été généré (${hist.length})</div>`;
   h+=hist.length?hist.map(x=>{
       const ty=HISTO_TYPES[x.type]||{ic:'📄',lab:String(x.type||'')}, hid=String(x.id||'');
@@ -3846,6 +3856,30 @@ async function choisirSource(s){
   }
   SOURCE_FORM.occupe=false; render();
 }
+// ===== DERNIÈRE ACTIVITÉ DES INSCRITS (administrateur, requête 17) =====
+const ACT={charge:false,enCours:false,parId:{},parEmail:{}};
+async function chargerActivites(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||ACT.enCours) return;
+  ACT.enCours=true;
+  try{
+    const {data,error}=await supa.rpc('admin_activites');
+    if(error) throw error;
+    const liste=(typeof data==='string')?JSON.parse(data):(data||[]);
+    ACT.parId={}; ACT.parEmail={};
+    (Array.isArray(liste)?liste:[]).forEach(x=>{ if(!x||!x.activite) return; if(x.id) ACT.parId[String(x.id)]=x.activite; if(x.email) ACT.parEmail[String(x.email).toLowerCase()]=x.activite; });
+  }catch(e){ /* requête 17 pas encore exécutée : on garde « dernière connexion » */ }
+  ACT.enCours=false; ACT.charge=true;
+  if(S.tab===3) render();
+}
+// La plus récente entre la dernière connexion (Supabase) et la dernière activité (ouverture de l'application, génération)
+function derniereActivite(u){
+  if(!u) return null;
+  if(window.CURRENT_ROLE==='admin'&&!ACT.charge&&!ACT.enCours) setTimeout(chargerActivites,0);
+  const c=[u.derniere_connexion, ACT.parId[String(u.id||'')], ACT.parEmail[String(u.email||'').toLowerCase()]]
+    .map(v=>v?new Date(v):null).filter(d=>d&&!isNaN(d));
+  if(!c.length) return null;
+  return new Date(Math.max(...c.map(d=>d.getTime()))).toISOString();
+}
 // ===== D'OÙ VIENNENT LES INSCRITS (administrateur, requête 16) =====
 const SRC={charge:false,enCours:false,absent:false,erreur:'',lignes:[],depenses:{},parInscrit:{},msg:''};
 const SRC_ORDRE=['tiktok','facebook','whatsapp','ami','ecole','autre','inconnu'];
@@ -3965,7 +3999,7 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="ACT.charge=false;SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
   h+=buildSourcesBloc();
@@ -4017,8 +4051,8 @@ ${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid
   h+=`<div class="app-label" style="margin-bottom:9px;">Derniers inscrits (${der.length})</div>
 <div style="overflow-x:auto;border:1px solid rgba(255,255,255,0.06);border-radius:11px;margin-bottom:16px;">
 <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:520px;">
-<thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;">Dernière connexion</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
-<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:''}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(u.derniere_connexion)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
+<thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;" title="Dernière fois que l'inscrit a ouvert l'application ou généré un cours">Dernière activité</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
+<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:''}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(derniereActivite(u))}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
 </table></div>
 <div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. 🧪 = visiteurs qui ont essayé sans créer de compte (1 cours gratuit chacun). ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
 </div>`;
