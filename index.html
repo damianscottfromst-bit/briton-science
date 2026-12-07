@@ -132,14 +132,26 @@ async function ensureTrialStarted(prof, email){
     if(!prof || !supa || prof.role==='admin') return prof;
     if(prof.temp_access_expires_at) return prof;                       // essai déjà démarré
     if(prof.plan && prof.plan!=='free' && prof.plan_expires_at) return prof; // déjà abonné
-    const exp = (prof.role==='teacher')
-      ? new Date(Date.now()+TRIAL_DAYS*86400000).toISOString()
-      : await computeTrialExpiry(email||prof.email);
+    const exp = await demarrerEssai(email||prof.email, prof.role);
     const {error} = await supa.from('profiles').update({temp_access_expires_at:exp, updated_at:new Date().toISOString()}).eq('id', prof.id);
     if(error){ console.warn('essai:', error.message); return prof; }
     prof.temp_access_expires_at = exp;
   }catch(e){ console.warn('essai', e); }
   return prof;
+}
+// Essai gratuit décidé par le serveur (requête 13 : vérification du téléphone + journal).
+// Tant que la requête 13 n'est pas installée dans Supabase : ancienne méthode.
+async function demarrerEssai(email, role){
+  if(supa){
+    try{
+      const {data,error}=await supa.rpc('demarrer_essai',{p_fp:getDeviceFingerprint()});
+      if(!error){
+        const d=(typeof data==='string')?JSON.parse(data):(data||{});
+        if(d && ('essai_fin' in d)) return d.essai_fin;
+      } else if(!paieRpcAbsente(error)) console.warn('essai (serveur) :', error.message||error);
+    }catch(e){ console.warn('essai (serveur)', e); }
+  }
+  return role==='teacher' ? new Date(Date.now()+TRIAL_DAYS*86400000).toISOString() : await computeTrialExpiry(email);
 }
 // Limite quotidienne selon la situation (essai ou formule payante)
 function planStatus(p){
@@ -303,6 +315,12 @@ body.lp-verif #page-home{visibility:hidden}
 .fiche-statut.essai{background:rgba(255,215,0,0.12);color:#FFD700;}
 .fiche-statut.abonne{background:rgba(46,196,182,0.15);color:#5ee8da;}
 .fiche-statut.fini{background:rgba(255,255,255,0.07);color:#999;}
+.fiche-statut.refuse{background:rgba(255,107,107,0.15);color:#ff9b9b;}
+.fiche-statut.attente{background:rgba(90,170,255,0.15);color:#9cc9ff;}
+.fiche-alerte{color:#ffb38a;}
+.fiche-btn.cadeau{border-color:rgba(255,215,0,0.5);background:rgba(255,215,0,0.1);color:#FFD700;}
+.fiche-info{margin-top:9px;padding:9px 11px;border-radius:9px;background:rgba(46,196,182,0.1);border:1px solid rgba(46,196,182,0.35);color:#8fe6de;font-size:12px;line-height:1.5;}
+.fiche-info .fiche-actions{margin-top:7px;}
 .fiche-ligne{margin:3px 0;line-height:1.5;word-break:break-word;}
 .fiche-ligne b{color:#fff;}
 .fiche-vue{color:#a9c8ff;}
@@ -3383,17 +3401,70 @@ function buildPaiementsAVerifier(){
 }
 // ===== FICHES DES INSCRITS (réservé à l'administrateur, requête 12) =====
 // Pour chaque inscrit : sa classe exacte et sa filière, ce qu'il a généré (titres, matières, dates), son activité jour par jour et ses paiements.
-const FICHE={charge:false,enCours:false,absent:false,erreur:'',liste:[],recherche:'',filtre:'tous',nb:20,ouvert:null,detail:null,detailErreur:''};
+const FICHE={charge:false,enCours:false,absent:false,erreur:'',liste:[],recherche:'',filtre:'tous',nb:20,ouvert:null,detail:null,detailErreur:'',offre:null,offreEnCours:null,offreErreur:'',info:null};
 const FICHE_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function ficheSansAccent(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
 function ficheAttr(s){ return escHtml(String(s||'')).replace(/"/g,'&quot;'); }
+// Essai refusé à l'inscription : signalé par le serveur (requête 13), ou fin d'essai posée moins d'1 h après l'inscription
+function ficheRefuse(u){
+  if(u.essai_offert) return false;
+  if(u.essai_refuse) return true;
+  const ef=u.essai_fin?new Date(u.essai_fin).getTime():0, ins=u.inscrit_le?new Date(u.inscrit_le).getTime():0;
+  return !!(ef && ins && u.role!=='teacher' && ef<ins+3600e3);
+}
 function ficheStatut(u){
   const now=Date.now(), pf=u.plan_fin?new Date(u.plan_fin).getTime():0, ef=u.essai_fin?new Date(u.essai_fin).getTime():0;
   if(u.plan&&u.plan!=='free'&&pf>now) return {code:'abonne',txt:'⭐ '+paieFormule(u.plan)+' · jusqu\'au '+paieDate(u.plan_fin)};
-  if(ef>now) return {code:'essai',txt:'🎁 Essai jusqu\'au '+paieDate(u.essai_fin)};
-  return {code:'fini',txt:'⏳ Accès terminé'};
+  if(ef>now) return {code:'essai',txt:(u.essai_offert?'🎁 Essai offert jusqu\'au ':'🎁 Essai jusqu\'au ')+paieDate(u.essai_fin)};
+  if(pf && pf>ef) return {code:'fini',txt:'⏳ Formule terminée le '+paieDate(u.plan_fin)};
+  if(ficheRefuse(u)) return {code:'refuse',txt:'🚫 Essai refusé : téléphone déjà utilisé'};
+  if(!ef) return {code:'attente',txt:'⏸️ Essai pas encore démarré'};
+  return {code:'fini',txt:'⏳ Essai terminé le '+paieDate(u.essai_fin)};
 }
-function ficheFiltre(u,f){ return f==='tous'?true:f==='sansclasse'?(!u.classe&&u.role!=='teacher'):ficheStatut(u).code===f; }
+function ficheFiltre(u,f){
+  if(f==='tous') return true;
+  if(f==='sansclasse') return !u.classe&&u.role!=='teacher';
+  const c=ficheStatut(u).code;
+  return f==='fini' ? (c==='fini'||c==='attente') : c===f;
+}
+// Offrir 3 jours d'essai (requête 13)
+async function offrirEssai(id){
+  if(!FICHE_ID.test(String(id))||FICHE.offreEnCours) return;
+  const u=FICHE.liste.find(x=>x.id===id);
+  FICHE.offreEnCours=id; FICHE.offreErreur=''; render();
+  try{
+    const {data,error}=await supa.rpc('admin_offrir_essai',{p_user:String(id),p_jours:3});
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):(data||{});
+    if(u){ u.essai_fin=d.essai_fin; u.essai_offert=true; u.essai_refuse=false; }
+    FICHE.offre=null; FICHE.info={id:id,fin:d.essai_fin};
+    S.stats=null; S.statsError=''; S.statsLoading=false;   // « Essais gratuits en cours » change
+  }catch(e){
+    FICHE.offreErreur=paieRpcAbsente(e)?'Exécutez d\'abord « requete-13-essai-appareils.sql » dans Supabase.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  FICHE.offreEnCours=null; render();
+}
+function ficheMessageOffert(u,fin){
+  const nom=String(u.nom||'').trim();
+  return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science 🙂 Je viens de t\'offrir 3 jours d\'essai gratuit (jusqu\'au '+paieDate(fin)+'). '
+    +'Ouvre briton-science.com (ou recharge la page) et génère tes cours et exercices. Bonne révision !';
+}
+function ficheBlocOffre(u){
+  const id=String(u.id), nom=escHtml(String(u.nom||'cet inscrit'));
+  if(FICHE.info&&FICHE.info.id===id){
+    const msg=ficheMessageOffert(u,FICHE.info.fin);
+    const wa=u.whatsapp?`<a class="fiche-btn wa" href="https://wa.me/${String(u.whatsapp).replace(/\D/g,'')}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Le prévenir sur WhatsApp</a>`:'';
+    const ml=u.email?`<a class="fiche-btn" href="mailto:${ficheAttr(u.email)}?subject=${encodeURIComponent('Briton Science : 3 jours offerts')}&body=${encodeURIComponent(msg)}">✉️ Le prévenir par e-mail</a>`:'';
+    return `<div class="fiche-info">✅ 3 jours offerts à ${nom}, jusqu'au ${paieDate(FICHE.info.fin)}. Il doit ouvrir briton-science.com ou recharger la page.<div class="fiche-actions">${wa}${ml}</div></div>`;
+  }
+  const c=ficheStatut(u).code;
+  if(!['refuse','fini','attente'].includes(c)) return '';
+  if(FICHE.offreEnCours===id) return `<div class="paie-attente">⏳ Enregistrement…</div>`;
+  const err=FICHE.offreErreur&&FICHE.offre===id?`<div class="paie-erreur" style="margin-top:8px;">⚠️ ${escHtml(FICHE.offreErreur)}</div>`:'';
+  if(FICHE.offre===id) return `${err}<div class="paie-question">Offrir 3 jours d'essai gratuit à ${nom} ?</div>
+<div class="paie-actions"><button class="paie-btn oui" onclick="offrirEssai('${id}')">🎁 Oui, offrir 3 jours</button><button class="paie-btn neutre" onclick="FICHE.offre=null;FICHE.offreErreur='';render()">Annuler</button></div>`;
+  return '';
+}
 function ficheListeFiltree(){
   const q=ficheSansAccent(FICHE.recherche).trim();
   return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau].join(' ')).includes(q)));
@@ -3482,8 +3553,10 @@ function carteInscrit(u){
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
 ${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHtml(String(u.classe_vue))}</div>`:''}
 ${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
+${u.meme_telephone?`<div class="fiche-ligne fiche-alerte">📱 Même téléphone que : ${escHtml(String(u.meme_telephone))}</div>`:''}
 <div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
-<div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}</div>
+<div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
+${ficheBlocOffre(u)}
 ${ouvert?ficheDetail(u):''}
 </div>`;
 }
@@ -3505,7 +3578,7 @@ function buildFichesInscrits(){
   const cpt=f=>FICHE.liste.filter(u=>ficheFiltre(u,f)).length;
   const chip=(f,lab)=>`<button class="fiche-filtre${FICHE.filtre===f?' actif':''}" onclick="FICHE.filtre='${f}';FICHE.nb=20;render()">${lab}<span>${cpt(f)}</span></button>`;
   return h+`<input class="fiche-recherche" type="search" placeholder="🔎 Nom, e-mail, WhatsApp, classe, filière, matière…" value="${ficheAttr(FICHE.recherche)}" oninput="FICHE.recherche=this.value;FICHE.nb=20;majListeInscrits()">
-<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}</div>
+<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('refuse','🚫 Refusés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}</div>
 <div id="fiches-liste">${ficheListeHtml()}</div></div>`;
 }
 // ===== CLASSE EXACTE : demandée une fois aux inscrits d'avant la mise à jour (requête 12) =====
@@ -3586,7 +3659,7 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
   h+=buildFichesInscrits();
@@ -4790,9 +4863,7 @@ async function doRegister(){
 
     // 4) CAS B — Session active (Confirm email désactivé) : compléter le profil et entrer
     // Anti-fraude : accès gratuit selon l'appareil (les enseignants ne sont pas concernés par la limite)
-    let tempExpiry;
-    if(role==='teacher'){ tempExpiry = new Date(Date.now()+TRIAL_DAYS*86400000).toISOString(); }
-    else { tempExpiry = await computeTrialExpiry(email); }
+    const tempExpiry = await demarrerEssai(email, role);
     const profileData = {
       id: uid, email: email,
       full_name:name, role:role, age:age, niveau:niveau,
