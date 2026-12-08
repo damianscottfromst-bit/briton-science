@@ -5,6 +5,7 @@
 // peuvent l'utiliser. Plafond d'appels par jour et par compte si la requête SQL n° 4 est installée.
 // ESSAI SANS INSCRIPTION : un visiteur sans compte (connexion anonyme Supabase) peut générer 1 cours.
 // Plafond par visiteur + plafond pour tous les visiteurs réunis par jour (requête SQL n° 7).
+// COMPTEUR SUR 24 H (requête SQL n° 19) : refus quand les générations de la tranche de 24 h sont épuisées.
 // LONGUES RÉPONSES : si l'application le demande (stream: true), la réponse est envoyée au fil de l'eau,
 // ce qui évite les coupures de connexion pendant les longues corrections.
 
@@ -24,8 +25,8 @@ const ALLOWED_MODELS = ['claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-haiku-
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const MAX_TOKENS_LIMIT = 12000;
 
-// Mêmes limites que l'application (générations par jour)
-const TRIAL_DAILY_LIMIT = 4;
+// Mêmes limites que l'application (générations par tranche de 24 h)
+const TRIAL_DAILY_LIMIT = 2;
 const PAID_DAILY_LIMIT = { base: 5, avance: 8, teacher: 15 };
 // Une génération peut faire plusieurs appels (suite d'un long corrigé, nouvel essai réseau) : plafond large
 const APPELS_PAR_GENERATION = 6;
@@ -91,6 +92,18 @@ async function compterAppel(ctx) {
   } catch (e) { return null; }
 }
 
+// 3 ter) Compteur sur 24 h de l'élève (fonction SQL « etat_quota »). null = requête SQL n° 19 pas encore installée.
+async function etatQuota(ctx) {
+  try {
+    const r = await fetch(ctx.url + '/rest/v1/rpc/etat_quota', {
+      method: 'POST', headers: { ...ctx.h, 'Content-Type': 'application/json' }, body: '{}'
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return (j && typeof j === 'object') ? j : null;
+  } catch (e) { return null; }
+}
+
 // 3 bis) Visiteur sans compte : compte son appel et renvoie { appels, total } (fonction SQL « compter_appel_invite »).
 // null = requête SQL n° 7 pas installée → l'essai sans compte est refusé (on ne laisse jamais un visiteur sans plafond).
 async function compterAppelInvite(ctx) {
@@ -123,7 +136,7 @@ export async function onRequestPost(context) {
       const c = await compterAppelInvite(ctx);
       if (!c) return repondre(503, { error: '🎁 L\'essai sans inscription est momentanément indisponible. Créez votre compte gratuit (3 jours) pour continuer.', code: 'ESSAI_INDISPONIBLE' });
       if (c.total > INVITE_APPELS_JOUR_MAX) return repondre(403, { error: '🎁 Beaucoup de visiteurs essaient Briton Science aujourd\'hui ! Créez votre compte gratuit (3 jours) pour générer votre cours.', code: 'ESSAI_INVITE_COMPLET' });
-      if (c.appels > INVITE_APPELS_MAX) return repondre(403, { error: '🎁 Tu as utilisé ton cours gratuit. Crée ton compte gratuit pour continuer : 3 jours, jusqu\'à 4 cours par jour.', code: 'ESSAI_INVITE_FINI' });
+      if (c.appels > INVITE_APPELS_MAX) return repondre(403, { error: '🎁 Tu as utilisé ton cours gratuit. Crée ton compte gratuit pour continuer : 3 jours, jusqu\'à 2 cours par 24 h.', code: 'ESSAI_INVITE_FINI' });
     }
     const d = ctx.invite ? { ok: true, admin: false, invite: true } : droits(ctx.profil);
     if (!d.ok) {
@@ -134,6 +147,10 @@ export async function onRequestPost(context) {
       const plafond = d.limite * APPELS_PAR_GENERATION + MARGE_APPELS;
       if (appels !== null && appels > plafond) {
         return repondre(403, { error: '📚 Limite d\'utilisation du jour atteinte pour ce compte. Revenez demain.', code: 'PLAFOND_JOUR' });
+      }
+      const q = await etatQuota(ctx);
+      if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite)) {
+        return repondre(403, { error: '📚 Limite atteinte : ' + q.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
       }
     }
 
