@@ -200,6 +200,7 @@ async function usageAllowed(){
       const q=(typeof data==='string')?JSON.parse(data):(data||{});
       if(q && (q.mode==='essai'||q.mode==='paye') && typeof q.limite==='number'){
         if(Number(q.utilise)>=q.limite){ showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
+        if(Number(q.utilise)+(Number(q.en_cours)||0)>=q.limite){ showGenerationEnCours(); return false; }
         return true;
       }
       if(q && (q.mode==='admin'||q.mode==='aucun')) return true;   // accès terminé : déjà vérifié avant
@@ -226,7 +227,9 @@ async function countUsage(){
   if(!supa || !window.CURRENT_PROFILE) return;
   for(let essai=0;essai<2;essai++){
     try{
-      const {error}=await supa.rpc('increment_usage');
+      // Requête 21 : on indique la génération comptée (sa place réservée est rendue) ; sinon ancien compteur
+      let {error}=await supa.rpc('compter_generation',{p_gid:window.__gidIA||''});
+      if(error && paieRpcAbsente(error)) ({error}=await supa.rpc('increment_usage'));
       if(!error) return;
       console.warn('compteur', error.message||error);
     }catch(e){ console.warn('compteur', e); }
@@ -252,6 +255,17 @@ function quotaReprise(q){
   if(!quand || isNaN(quand.getTime())) quand=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
   const ms=Math.max(0,quand-now), h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
   return {minuit:quand, quand:dateHeureFr(quand), dans:(h>0?h+' h '+String(m).padStart(2,'0'):m+' min')};
+}
+// Requête 21 : une autre génération de ce compte est en cours (autre onglet, autre téléphone)
+function showGenerationEnCours(){
+  let ov=document.getElementById('quota-overlay');
+  if(!ov){ ov=document.createElement('div'); ov.id='quota-overlay'; ov.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;font-family:DM Sans,sans-serif;padding:20px;'; document.body.appendChild(ov); }
+  ov.innerHTML='<div style="max-width:400px;width:100%;background:#0c0c22;border:1px solid rgba(255,215,0,0.3);border-radius:16px;padding:28px 24px;text-align:center;">'
+    +'<div style="font-size:40px;margin-bottom:8px;">⏳</div>'
+    +'<div style="font-family:Cinzel,serif;font-size:17px;color:#FFD700;font-weight:700;margin-bottom:10px;">Génération déjà en cours</div>'
+    +'<div id="quota-texte" style="font-size:13px;color:#ccc;line-height:1.7;margin-bottom:18px;">Une autre génération est en cours sur ton compte (dans un autre onglet ou sur un autre téléphone). Attends qu\'elle se termine, puis réessaie.</div>'
+    +'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\'" style="width:100%;padding:11px;border:1px solid rgba(255,255,255,0.15);border-radius:10px;background:transparent;color:#999;cursor:pointer;">Fermer</button></div>';
+  ov.style.display='flex';
 }
 function showQuotaReached(limit, paid, p, q){
   p = p || window.CURRENT_PROFILE || {};
@@ -1662,7 +1676,7 @@ function metaRequeteIA(etape){
     const subj=(!corr&&typeof findSubject==='function')?findSubject(S.subject):null;
     const lecon=corr?(S.pdfName?'Fichier : '+S.pdfName:String(S.exerciseForCorrect||'').replace(/\s+/g,' ').trim()):String(S.topic||'').trim();
     const type=window.__etapeIA||etape||(corr?'correction':(S.genMode==='cours'?'cours':'exercice'));
-    return {type:String(type).slice(0,40), matiere:String((subj&&subj.label)||'').slice(0,80),
+    return {gid:String(window.__gidIA||''), type:String(type).slice(0,40), matiere:String((subj&&subj.label)||'').slice(0,80),
       classe:String((typeof getLevelLabel==='function'&&getLevelLabel())||'').slice(0,80), lecon:lecon.slice(0,160)};
   }catch(e){ return null; }
 }
@@ -4202,7 +4216,16 @@ const bk=document.getElementById('btn-correct');
 if(bk){bk.disabled=!canCor;bk.style.background=canCor?'linear-gradient(135deg,#FF6B6B,#F4A261)':'#2a2a3a';bk.style.color=canCor?'#fff':'#555';}
 }
 function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+// Un seul lancement à la fois : plusieurs appuis rapides sur « Générer » pendant la vérification
+// de la limite ne lancent plus plusieurs générations (requête 21 : le serveur réserve aussi la place)
+function nouveauGidIA(){ return 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,10); }
 async function doGenerate(mode){
+  if(S.loading||S.demarrage)return;
+  S.demarrage=true; window.__gidIA=nouveauGidIA();
+  try{ return await doGenerateInterne(mode); }
+  finally{ S.demarrage=false; }
+}
+async function doGenerateInterne(mode){
 if(S.loading)return;
 if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
 // Vérifier l'accès (sauf admin) : bloquer si la fenêtre gratuite / l'abonnement est expiré
@@ -4301,6 +4324,12 @@ if(S.generated && !S.generated.startsWith('❌') && !S.generated.startsWith('⏳
 S.loading=false;render();
 }
 async function doCorrect(){
+  if(S.loading||S.demarrage)return;
+  S.demarrage=true; window.__gidIA=nouveauGidIA();
+  try{ return await doCorrectInterne(); }
+  finally{ S.demarrage=false; }
+}
+async function doCorrectInterne(){
 if(S.loading)return;
 if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
 // Vérifier l'accès et la limite du jour (sauf admin)
