@@ -6,6 +6,7 @@
 // ESSAI SANS INSCRIPTION : un visiteur sans compte (connexion anonyme Supabase) peut générer 1 cours.
 // Plafond par visiteur + plafond pour tous les visiteurs réunis par jour (requête SQL n° 7).
 // PLUS DE COURS GRATUIT SANS COMPTE (8 décembre 2026) : un visiteur sans compte est refusé avant tout appel à Claude.
+// JOURNAL (requête SQL n° 20) : chaque demande est notée (refus, erreur, réponse, jetons, durée) pour la fiche de l'inscrit.
 // COMPTEUR SUR 24 H (requête SQL n° 19) : refus quand les générations de la tranche de 24 h sont épuisées.
 // LONGUES RÉPONSES : si l'application le demande (stream: true), la réponse est envoyée au fil de l'eau,
 // ce qui évite les coupures de connexion pendant les longues corrections.
@@ -105,6 +106,69 @@ async function etatQuota(ctx) {
   } catch (e) { return null; }
 }
 
+// 3 quater) Journal de chaque demande à l'IA (fonction SQL « journal_requete_ia », requête n° 20)
+function apercuDemande(payload) {
+  try {
+    const msgs = Array.isArray(payload && payload.messages) ? payload.messages : [];
+    const dernier = msgs.slice().reverse().find(m => m && m.role === 'user');
+    if (!dernier) return '';
+    const c = dernier.content;
+    if (typeof c === 'string') return c.slice(0, 300);
+    if (Array.isArray(c)) {
+      return c.map(b => !b ? '' : b.type === 'text' ? String(b.text || '') : b.type === 'image' ? '[image]' : b.type === 'document' ? '[PDF]' : '')
+        .filter(Boolean).join(' ').slice(0, 300);
+    }
+  } catch (e) { /* rien */ }
+  return '';
+}
+function infosDemande(payload) {
+  const m = (payload && payload.meta && typeof payload.meta === 'object') ? payload.meta : {};
+  const t = v => (typeof v === 'string' ? v.slice(0, 200) : '');
+  return { type: t(m.type), matiere: t(m.matiere), classe: t(m.classe), lecon: t(m.lecon), apercu: apercuDemande(payload) };
+}
+async function journaliser(ctx, entree) {
+  try {
+    await fetch(ctx.url + '/rest/v1/rpc/journal_requete_ia', {
+      method: 'POST', headers: { ...ctx.h, 'Content-Type': 'application/json' }, body: JSON.stringify({ p: entree })
+    });
+  } catch (e) { /* le journal ne bloque jamais l'élève */ }
+}
+function jetonsEntree(u) {
+  u = u || {};
+  return (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+}
+function statutFin(stop, erreur) {
+  if (erreur) return 'erreur';
+  if (stop === 'max_tokens') return 'long';     // réponse coupée par la longueur : l'application demande la suite
+  if (!stop) return 'interrompu';                // pas de fin de réponse : connexion coupée
+  return 'ok';
+}
+// Lit une copie de la réponse envoyée au fil de l'eau pour noter les jetons et la fin de la réponse
+async function lireUsageFlux(flux) {
+  const lecteur = flux.getReader(), dec = new TextDecoder();
+  let tampon = '', entree = 0, sortie = 0, stop = null, erreur = '';
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      tampon += dec.decode(value, { stream: true }).replace(/\r/g, '');
+      let k;
+      while ((k = tampon.indexOf('\n\n')) >= 0) {
+        const bloc = tampon.slice(0, k); tampon = tampon.slice(k + 2);
+        const ligne = bloc.split('\n').find(l => l.startsWith('data:'));
+        if (!ligne) continue;
+        let ev; try { ev = JSON.parse(ligne.slice(5).trim()); } catch (e) { continue; }
+        if (ev.type === 'message_start' && ev.message) entree = jetonsEntree(ev.message.usage);
+        else if (ev.type === 'message_delta') {
+          if (ev.usage && ev.usage.output_tokens != null) sortie = ev.usage.output_tokens;
+          if (ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+        } else if (ev.type === 'error') erreur = String((ev.error && ev.error.message) || 'erreur du service IA');
+      }
+    }
+  } catch (e) { if (!erreur) erreur = 'lecture interrompue'; }
+  return { entree, sortie, stop, erreur };
+}
+
 // 3 bis) Visiteur sans compte : compte son appel et renvoie { appels, total } (fonction SQL « compter_appel_invite »).
 // null = requête SQL n° 7 pas installée → l'essai sans compte est refusé (on ne laisse jamais un visiteur sans plafond).
 async function compterAppelInvite(ctx) {
@@ -129,6 +193,8 @@ export async function onRequestPost(context) {
     return repondre(500, { error: 'Clé API non configurée. Ajoutez ANTHROPIC_API_KEY dans les variables Cloudflare.' });
   }
 
+  const debut = Date.now();
+  let noter = null;   // note la demande dans le journal (requête n° 20)
   try {
     // ---- Contrôle d'accès ----
     const ctx = await verifierUtilisateur(context.request, context.env || {});
@@ -136,6 +202,13 @@ export async function onRequestPost(context) {
     if (ctx.invite) {
       return repondre(403, { error: '🎁 Crée ton compte gratuit pour générer ton cours : 3 jours gratuits, 2 cours, exercices ou corrigés par 24 h.', code: 'ESSAI_COMPTE_REQUIS' });
     }
+    const payload = await context.request.json().catch(() => ({}));
+    const infos = infosDemande(payload);
+    noter = (e) => {
+      const p = journaliser(ctx, { ...infos, duree_ms: Date.now() - debut, ...e });
+      if (context.waitUntil) context.waitUntil(p);
+      return p;
+    };
     if (false) {   // ancien essai sans compte (désactivé)
       const c = await compterAppelInvite(ctx);
       if (!c) return repondre(503, { error: '🎁 L\'essai sans inscription est momentanément indisponible. Créez votre compte gratuit (3 jours) pour continuer.', code: 'ESSAI_INDISPONIBLE' });
@@ -144,22 +217,24 @@ export async function onRequestPost(context) {
     }
     const d = ctx.invite ? { ok: true, admin: false, invite: true } : droits(ctx.profil);
     if (!d.ok) {
+      noter({ statut: 'refuse', code: 'ACCES_EXPIRE', detail: 'essai ou formule terminé : Claude pas appelé' });
       return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule pour continuer.', code: 'ACCES_EXPIRE' });
     }
     if (!d.admin && !d.invite) {
+      const q = await etatQuota(ctx);
+      if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite)) {
+        noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + q.limite + ' générations par 24 h atteinte : Claude pas appelé' });
+        return repondre(403, { error: '📚 Limite atteinte : ' + q.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
+      }
       const appels = await compterAppel(ctx);
       const plafond = d.limite * APPELS_PAR_GENERATION + MARGE_APPELS;
       if (appels !== null && appels > plafond) {
+        noter({ statut: 'refuse', code: 'PLAFOND_JOUR', detail: 'trop d\'appels aujourd\'hui (' + appels + ') : Claude pas appelé' });
         return repondre(403, { error: '📚 Limite d\'utilisation du jour atteinte pour ce compte. Revenez demain.', code: 'PLAFOND_JOUR' });
-      }
-      const q = await etatQuota(ctx);
-      if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite)) {
-        return repondre(403, { error: '📚 Limite atteinte : ' + q.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
       }
     }
 
-    // ---- Appel à Claude (inchangé) ----
-    const payload = await context.request.json();
+    // ---- Appel à Claude ----
     const model = (!ctx.invite && ALLOWED_MODELS.includes(payload.model)) ? payload.model : DEFAULT_MODEL;
     const maxTokens = Math.min(Number(payload.max_tokens) || 2000, ctx.invite ? INVITE_MAX_TOKENS : MAX_TOKENS_LIMIT);
 
@@ -211,19 +286,29 @@ export async function onRequestPost(context) {
 
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
+      noter({ statut: 'erreur', modele: model, code: 'HTTP ' + response.status, detail: String(data?.error?.message || 'Erreur API') });
       return repondre(response.status, { error: data?.error?.message || 'Erreur API', status: response.status });
     }
     if (auFilDeLEau) {
       // Les morceaux de texte arrivent dès qu'ils sont écrits : la connexion ne reste jamais silencieuse
-      return new Response(response.body, {
+      const [versEleve, copie] = response.body.tee();
+      const fin = lireUsageFlux(copie).then(u => noter({
+        statut: statutFin(u.stop, u.erreur), modele: model, code: u.stop || '', detail: u.erreur || '',
+        tokens_entree: u.entree, tokens_sortie: u.sortie
+      }));
+      if (context.waitUntil) context.waitUntil(fin);
+      return new Response(versEleve, {
         status: 200,
         headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' }
       });
     }
     const data = await response.json();
+    noter({ statut: statutFin(data.stop_reason, ''), modele: model, code: data.stop_reason || '',
+            tokens_entree: jetonsEntree(data.usage), tokens_sortie: (data.usage && data.usage.output_tokens) || 0 });
     return repondre(200, data);
 
   } catch (err) {
+    if (noter) noter({ statut: 'erreur', code: 'SERVEUR', detail: String((err && err.message) || err) });
     return repondre(500, { error: 'Erreur serveur : ' + err.message });
   }
 }
