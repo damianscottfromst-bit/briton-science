@@ -3489,7 +3489,7 @@ function paieLienWhatsApp(p){
   const num=String(p.whatsapp||'').replace(/\D/g,'');
   const nom=String(p.nom||'').trim();
   const msg='Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Je ne retrouve pas ton paiement Wave'+(p.reference?' (identifiant '+p.reference+')':'')+' de '+paieMontant(p.montant)
-    +'. Peux-tu m\'envoyer une capture de ton reçu Wave ? Merci 🙂';
+    +'. Peux-tu m\'envoyer une capture de ton reçu Wave ? Merci !';
   return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
 }
 function paieQui(p){
@@ -3636,7 +3636,7 @@ function ficheCopierMessage(id){
 }
 function ficheMessageOffert(u,fin){
   const nom=String(u.nom||'').trim();
-  return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science 🙂 Je viens de t\'offrir 3 jours d\'essai gratuit (jusqu\'au '+paieDate(fin)+'). '
+  return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Je viens de t\'offrir 3 jours d\'essai gratuit (jusqu\'au '+paieDate(fin)+'). '
     +'Ouvre briton-science.com (ou recharge la page) et génère tes cours et exercices. Bonne révision !';
 }
 function ficheBlocOffre(u){
@@ -3712,7 +3712,9 @@ async function lireCoursInscrit(hid){
 }
 function ficheLienWhatsApp(u){
   const num=String(u.whatsapp||'').replace(/\D/g,''), nom=String(u.nom||'').trim();
-  return 'https://wa.me/'+num+'?text='+encodeURIComponent('Bonjour'+(nom?' '+nom:'')+', ici Briton Science 🙂 ');
+  const c=ficheStatut(u).code;
+  const msg=(c==='essai'||c==='attente') ? messageBienvenue(u) : 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. ';
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
 }
 function ficheDetail(u){
   if(FICHE.detailErreur) return `<div class="paie-erreur" style="margin-top:10px;">⚠️ ${escHtml(FICHE.detailErreur)}</div>`;
@@ -3995,13 +3997,28 @@ function statsRoleLabel(r,n){
   return (roles[r]||r||'?')+(n?' · '+(niv[n]||n):'');
 }
 // Lien WhatsApp vers un inscrit, avec un message de bienvenue prérempli
+// Message de bienvenue envoyé sur WhatsApp à un nouvel inscrit (bouton WhatsApp des fiches et du tableau « Derniers inscrits »).
+// Pas d'émoji : WhatsApp sur ordinateur (Windows) les transforme en « � » quand ils arrivent par un lien.
+function messageBienvenue(u){
+  const nom=String(u.nom||'').trim();
+  if(u.role==='teacher'){
+    return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour votre inscription ! '
+      +'Votre essai gratuit de 3 jours est actif : vous pouvez générer 4 cours, exercices ou corrigés par jour.\n\n'
+      +'Pour commencer sur briton-science.com : choisissez le cycle et la classe, puis la matière, écrivez le chapitre et touchez « Générer un cours » ou « Générer un exercice ».\n\n'
+      +'Une question ? Répondez-moi ici.';
+  }
+  return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour ton inscription ! '
+    +'Ton essai gratuit de 3 jours est actif : tu peux générer 4 cours, exercices ou corrigés par jour.\n\n'
+    +'Pour commencer sur briton-science.com :\n'
+    +'1. Choisis ton cycle et ta classe.\n'
+    +'2. Choisis la matière et écris la leçon que tu révises (ex. : Les suites numériques).\n'
+    +'3. Touche « Générer un cours » ou « Générer un exercice ».\n\n'
+    +'Tu peux aussi faire corriger un exercice de classe (photo ou PDF) dans « Corriger ». Tous tes cours restent dans « Mes cours ».\n\n'
+    +'Une question ? Réponds-moi ici.';
+}
 function lienWhatsAppInscrit(u){
   const num=String(u.whatsapp||'').replace(/\D/g,'');
-  const nom=String(u.nom||'').trim();
-  const msg='Bonjour'+(nom?' '+nom:'')+', merci de t\'être inscrit sur Briton Science ! Ton essai gratuit est actif. '
-    +'Pour commencer : choisis ta classe, la matière, écris le chapitre que tu révises (ex. : Les suites numériques) et touche « Générer un cours ». '
-    +'Une question ? Réponds-moi ici 🙂';
-  return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
+  return 'https://wa.me/'+num+'?text='+encodeURIComponent(messageBienvenue(u));
 }
 function buildStats(){
   if(window.CURRENT_ROLE!=='admin') return '<div style="padding:30px;text-align:center;color:#888;">Réservé à l\'administrateur.</div>';
