@@ -4026,11 +4026,13 @@ function messageBienvenue(u){
   if(u.role==='teacher'){
     return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour votre inscription ! '
       +'Votre essai gratuit de 3 jours est actif : vous pouvez générer '+libQuota(TRIAL_DAILY_LIMIT)+'.\n\n'
+      +'Important : les cours se font sur le site briton-science.com, pas sur WhatsApp. Ici, c\'est seulement pour vous aider.\n\n'
       +'Pour commencer sur briton-science.com : choisissez le cycle et la classe, puis la matière, écrivez le chapitre et touchez « Générer un cours » ou « Générer un exercice ».\n\n'
       +'Une question ? Répondez-moi ici.';
   }
   return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour ton inscription ! '
     +'Ton essai gratuit de 3 jours est actif : tu peux générer '+libQuota(TRIAL_DAILY_LIMIT)+'.\n\n'
+    +'Important : les cours se font sur le site briton-science.com, pas sur WhatsApp. Ici, c\'est seulement pour t\'aider.\n\n'
     +'Pour commencer sur briton-science.com :\n'
     +'1. Choisis ton cycle et ta classe.\n'
     +'2. Choisis la matière et écris la leçon que tu révises (ex. : Les suites numériques).\n'
