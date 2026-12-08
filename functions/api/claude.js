@@ -5,6 +5,7 @@
 // peuvent l'utiliser. Plafond d'appels par jour et par compte si la requête SQL n° 4 est installée.
 // ESSAI SANS INSCRIPTION : un visiteur sans compte (connexion anonyme Supabase) peut générer 1 cours.
 // Plafond par visiteur + plafond pour tous les visiteurs réunis par jour (requête SQL n° 7).
+// PLUS DE COURS GRATUIT SANS COMPTE (8 décembre 2026) : un visiteur sans compte est refusé avant tout appel à Claude.
 // COMPTEUR SUR 24 H (requête SQL n° 19) : refus quand les générations de la tranche de 24 h sont épuisées.
 // LONGUES RÉPONSES : si l'application le demande (stream: true), la réponse est envoyée au fil de l'eau,
 // ce qui évite les coupures de connexion pendant les longues corrections.
@@ -133,6 +134,9 @@ export async function onRequestPost(context) {
     const ctx = await verifierUtilisateur(context.request, context.env || {});
     if (ctx.refus) return ctx.refus;
     if (ctx.invite) {
+      return repondre(403, { error: '🎁 Crée ton compte gratuit pour générer ton cours : 3 jours gratuits, 2 cours, exercices ou corrigés par 24 h.', code: 'ESSAI_COMPTE_REQUIS' });
+    }
+    if (false) {   // ancien essai sans compte (désactivé)
       const c = await compterAppelInvite(ctx);
       if (!c) return repondre(503, { error: '🎁 L\'essai sans inscription est momentanément indisponible. Créez votre compte gratuit (3 jours) pour continuer.', code: 'ESSAI_INDISPONIBLE' });
       if (c.total > INVITE_APPELS_JOUR_MAX) return repondre(403, { error: '🎁 Beaucoup de visiteurs essaient Briton Science aujourd\'hui ! Créez votre compte gratuit (3 jours) pour générer votre cours.', code: 'ESSAI_INVITE_COMPLET' });
