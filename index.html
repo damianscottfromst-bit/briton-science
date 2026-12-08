@@ -434,6 +434,11 @@ body.lp-verif #page-home{visibility:hidden}
 .fiche-cours-txt span{font-size:11px;color:#b0b0c6;}
 .fiche-mini{flex-shrink:0;padding:5px 9px;border-radius:7px;border:1px solid rgba(255,215,0,0.4);background:rgba(255,215,0,0.08);color:#FFD700;font-size:11px;font-weight:700;cursor:pointer;}
 .fiche-jours{display:flex;flex-wrap:wrap;gap:6px;}
+.fiche-req{padding:7px 9px;margin-bottom:5px;border-radius:8px;background:rgba(0,0,0,0.18);border-left:3px solid #2EC4B6;font-size:12.5px;line-height:1.45;}
+.fiche-req.erreur,.fiche-req.interrompu{border-left-color:#ff6b6b;}
+.fiche-req.refuse{border-left-color:#B8860B;}
+.fiche-req.long{border-left-color:#6C63FF;}
+.fiche-req-res{color:#9a9ab8;font-size:11.5px;margin-top:2px;}
 .fiche-jours span{padding:4px 8px;border-radius:7px;background:rgba(255,255,255,0.05);font-size:11px;color:#c8c8dc;}
 .fiche-plus{width:100%;padding:10px;border-radius:9px;border:1px dashed rgba(108,99,255,0.5);background:transparent;color:#b9b2ff;font-size:12px;font-weight:700;cursor:pointer;}
 .fiche-lecteur{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.85);display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow-y:auto;}
@@ -1650,6 +1655,17 @@ else if(ev.type==='error'){ const er=new Error((ev.error&&ev.error.message)||'Er
 if(!stop) throw new Error('network: réponse interrompue');
 return {text:texte, stop};
 }
+// Requête 20 : description courte de chaque demande à l'IA, notée par le serveur dans le journal de l'inscrit
+function metaRequeteIA(etape){
+  try{
+    const corr=S.tab===1;
+    const subj=(!corr&&typeof findSubject==='function')?findSubject(S.subject):null;
+    const lecon=corr?(S.pdfName?'Fichier : '+S.pdfName:String(S.exerciseForCorrect||'').replace(/\s+/g,' ').trim()):String(S.topic||'').trim();
+    const type=window.__etapeIA||etape||(corr?'correction':(S.genMode==='cours'?'cours':'exercice'));
+    return {type:String(type).slice(0,40), matiere:String((subj&&subj.label)||'').slice(0,80),
+      classe:String((typeof getLevelLabel==='function'&&getLevelLabel())||'').slice(0,80), lecon:lecon.slice(0,160)};
+  }catch(e){ return null; }
+}
 async function callClaude(messages,system,retries,maxTokens){
 if(retries===undefined)retries=3;
 if(maxTokens===undefined)maxTokens=2000;
@@ -1657,7 +1673,7 @@ try{
 const r=await fetch('/api/claude',{
 method:'POST',
 headers:await enTetesAPI(),
-body:JSON.stringify({model:getModel(),max_tokens:scaleTokens(maxTokens),system,messages,stream:true})
+body:JSON.stringify({model:getModel(),max_tokens:scaleTokens(maxTokens),system,messages,stream:true,meta:metaRequeteIA()})
 });
 if(!r.ok){
 const err=await r.json().catch(()=>({}));
@@ -1726,7 +1742,7 @@ try{
 r=await fetch('/api/claude',{
 method:'POST',
 headers:await enTetesAPI(),
-body:JSON.stringify({model:getModel(),max_tokens:scaleTokens(maxTokens),system,messages:convo,stream:true})
+body:JSON.stringify({model:getModel(),max_tokens:scaleTokens(maxTokens),system,messages:convo,stream:true,meta:metaRequeteIA(i>0?'correction (suite)':'')})
 });
 }catch(e){
 if(reseau<2){reseau++;setApiBusy(true,3);await new Promise(res=>setTimeout(res,2500));i--;continue;}
@@ -3706,7 +3722,8 @@ async function chargerInscrits(){
 async function ouvrirFiche(id){
   if(!FICHE_ID.test(String(id))) return;
   if(FICHE.ouvert===id){ FICHE.ouvert=null; FICHE.detail=null; render(); return; }
-  FICHE.ouvert=id; FICHE.detail=null; FICHE.detailErreur=''; render();
+  FICHE.ouvert=id; FICHE.detail=null; FICHE.detailErreur=''; FICHE.requetes=null; FICHE.requetesErreur=''; render();
+  chargerRequetesIA(id);
   try{
     const {data,error}=await supa.rpc('admin_fiche_inscrit',{p_user:String(id)});
     if(error) throw error;
@@ -3716,6 +3733,53 @@ async function ouvrirFiche(id){
     if(FICHE.ouvert===id) FICHE.detailErreur=paieRpcAbsente(e)?'Exécutez « requete-12-fiches-inscrits.sql » dans Supabase.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
   }
   if(FICHE.ouvert===id && S.tab===3) render();
+}
+// Journal des requêtes à l'IA de l'inscrit (requête 20)
+async function chargerRequetesIA(id){
+  try{
+    const {data,error}=await supa.rpc('admin_requetes_ia',{p_user:String(id)});
+    if(error) throw error;
+    if(FICHE.ouvert!==id) return;
+    FICHE.requetes=(typeof data==='string')?JSON.parse(data):(data||{});
+  }catch(e){
+    if(FICHE.ouvert===id) FICHE.requetesErreur=paieRpcAbsente(e)?'Exécutez « requete-20-journal-requetes-ia.sql » dans Supabase pour voir chaque requête.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  if(FICHE.ouvert===id && S.tab===3) render();
+}
+const REQ_IA_STATUTS={
+  ok:{ic:'✅',lab:'réussie'},
+  long:{ic:'✂️',lab:'longue : la suite a été demandée'},
+  interrompu:{ic:'⚠️',lab:'interrompue (connexion coupée ou page fermée)'},
+  erreur:{ic:'❌',lab:'erreur'},
+  refuse:{ic:'⛔',lab:'refusée'}
+};
+const REQ_IA_TYPES={'cours':'📚 Cours','exercice':'✏️ Exercice','correction':'📝 Correction','correction (suite)':'📝 Correction (suite)','résumé du cours':'🗒️ Résumé du cours'};
+function reqIaCout(usd){
+  const v=Number(usd)||0;
+  if(!v) return '';
+  return '≈ '+v.toLocaleString('fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3})+' $ ('+Math.round(v*600).toLocaleString('fr-FR')+' F)';
+}
+function ficheRequetesIA(){
+  if(FICHE.requetesErreur) return `<div class="fiche-sous">🤖 Requêtes à l'IA</div><div class="fiche-gris">⚠️ ${escHtml(FICHE.requetesErreur)}</div>`;
+  const r=FICHE.requetes;
+  if(!r) return `<div class="fiche-sous">🤖 Requêtes à l'IA</div><div class="fiche-gris">⏳ Chargement…</div>`;
+  const liste=r.liste||[], total=Number(r.total)||0;
+  let h=`<div class="fiche-sous">🤖 Requêtes à l'IA (${total})</div>`;
+  if(!total) return h+`<div class="fiche-gris">Aucune requête notée. Le journal démarre avec la requête 20 : les requêtes plus anciennes ne sont que comptées (colonne 🤖 du tableau).</div>`;
+  h+=`<div class="fiche-ligne fiche-gris">${Number(r.reussies)||0} réussie${(Number(r.reussies)||0)>1?'s':''} sur ${total} · ${(Number(r.jetons)||0).toLocaleString('fr-FR')} jetons${reqIaCout(r.cout_usd)?' · coût estimé '+reqIaCout(r.cout_usd):''}</div>`;
+  h+=liste.map(q=>{
+    const st=REQ_IA_STATUTS[q.statut]||{ic:'❔',lab:String(q.statut||'')};
+    const ty=q.type?(REQ_IA_TYPES[q.type]||'🤖 '+escHtml(String(q.type))):'🤖 Demande';
+    const quoi=[q.matiere,q.classe].filter(Boolean).map(x=>escHtml(String(x))).join(' · ');
+    const sujet=q.lecon?'« '+escHtml(String(q.lecon))+' »':(q.apercu?'<span class="fiche-gris">'+escHtml(String(q.apercu).slice(0,140))+'…</span>':'');
+    const jet=(q.tokens_entree||q.tokens_sortie)?`${(Number(q.tokens_entree)||0).toLocaleString('fr-FR')} → ${(Number(q.tokens_sortie)||0).toLocaleString('fr-FR')} jetons`:(q.statut==='refuse'&&!/Claude pas appelé/.test(String(q.detail||''))?'Claude pas appelé':'');
+    const duree=q.duree_ms?Math.round(Number(q.duree_ms)/1000)+' s':'';
+    const raison=(q.statut==='erreur'||q.statut==='refuse')&&(q.detail||q.code)?' : '+escHtml(String(q.detail||q.code)):'';
+    return `<div class="fiche-req ${escHtml(String(q.statut||''))}"><div><b>${st.ic} ${paieDate(q.le)}</b> · ${ty}${quoi?' · '+quoi:''}${sujet?' — '+sujet:''}</div>`
+      +`<div class="fiche-req-res">${escHtml(st.lab)}${raison}${jet?' · '+jet:''}${duree?' · '+duree:''}${reqIaCout(q.cout_usd)?' · '+reqIaCout(q.cout_usd):''}</div></div>`;
+  }).join('');
+  if(total>liste.length) h+=`<div class="fiche-gris">… ${total-liste.length} requête(s) plus ancienne(s) non affichée(s).</div>`;
+  return h;
 }
 function fermerLecteurInscrit(){ const o=document.getElementById('fiche-lecteur'); if(o) o.remove(); }
 async function lireCoursInscrit(hid){
@@ -3759,6 +3823,7 @@ function ficheDetail(u){
     :`<div class="fiche-gris">Rien dans « Mes cours » pour l'instant (rien généré depuis le 3 décembre, ou cours supprimés).</div>`;
   h+=`<div class="fiche-sous">⚡ Générations jour par jour</div>`;
   h+=jours.length?`<div class="fiche-jours">${jours.map(j=>{const s=String(j.jour||'');return `<span>${s.slice(8,10)}/${s.slice(5,7)} : <b>${Number(j.generations)||0}</b></span>`;}).join('')}</div>`:`<div class="fiche-gris">Aucune génération.</div>`;
+  h+=ficheRequetesIA();
   h+=`<div class="fiche-sous">💳 Paiements</div>`;
   h+=paie.length?paie.map(q=>`<div class="fiche-ligne">${q.statut==='confirmed'?'✅':q.statut==='rejected'?'❌':'⏳'} ${escHtml(paieFormule(q.formule))} · ${escHtml(paieMontant(q.montant))} · ${paieDate(q.le)} · <code>${escHtml(String(q.reference||'—'))}</code></div>`).join(''):`<div class="fiche-gris">Aucun paiement.</div>`;
   return h+'</div>';
@@ -4218,8 +4283,10 @@ S.studentSummary='';
 if(needsSummary()&&mode==='cours'&&S.generated&&!S.generated.startsWith('❌')&&!S.generated.startsWith('⏳')){
 try{
 const sumSys=`Tu es un professeur ivoirien. Réponds en ${LANG==='en'?'anglais':'français'}. On te donne un cours complet. Rédige un RÉSUMÉ clair et pédagogique pour un élève : les points essentiels à retenir, les définitions clés, les formules importantes et la méthode. Garde les blocs spéciaux [[VAR:...]], [[PLOT:...]] et les figures <svg>...</svg> si présents dans le cours (recopie-les tels quels car ils sont importants). Sois concis (l'essentiel), bien structuré avec des titres. Mets les formules entre $ ... $.`;
+window.__etapeIA='résumé du cours';
 S.studentSummary=await callClaude([{role:'user',content:'Voici le cours complet à résumer pour un élève :\n\n'+S.generated}],sumSys,2,3500);
 }catch(e){S.studentSummary='';}
+window.__etapeIA='';
 }
 setApiBusy(false);
 // Enregistrer l'activité réelle (uniquement si la génération a réussi)
