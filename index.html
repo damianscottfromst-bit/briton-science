@@ -122,8 +122,9 @@ function getDeviceFingerprint(){
 }
 // ===== RÉGLAGES COMMERCIAUX (tout se modifie ici, en un seul endroit) =====
 const TRIAL_DAYS = 3;                 // durée de l'essai gratuit, en jours (démarre à la 1re connexion)
-const TRIAL_DAILY_LIMIT = 4;          // cours / exercices / corrections par jour pendant l'essai
-const PAID_DAILY_LIMIT = {base:5, avance:8, teacher:15}; // limite par jour avec une formule payante
+const TRIAL_DAILY_LIMIT = 2;          // cours / exercices / corrections par tranche de 24 h pendant l'essai
+const PAID_DAILY_LIMIT = {base:5, avance:8, teacher:15}; // limite par tranche de 24 h avec une formule payante
+// Une « journée » = 24 h comptées à partir de l'heure du paiement (ou du début de l'essai) : pas de remise à zéro à minuit (requête 19)
 const STUDENT_PRICES = {              // tarifs élèves et étudiants (FCFA)
   base:      {day:150, week:500,  month:1500},  // Primaire et Collège
   avance:    {day:500, week:1000, month:2000},  // Lycée
@@ -192,6 +193,19 @@ function planStatus(p){
 async function usageAllowed(){
   if(window.CURRENT_ROLE==='admin' || !supa || !window.CURRENT_PROFILE) return true;
   const p = window.CURRENT_PROFILE, st = planStatus(p);
+  // Requête 19 : le serveur compte sur 24 h à partir de l'heure du paiement (ou du début de l'essai)
+  try{
+    const {data,error}=await supa.rpc('etat_quota');
+    if(!error){
+      const q=(typeof data==='string')?JSON.parse(data):(data||{});
+      if(q && (q.mode==='essai'||q.mode==='paye') && typeof q.limite==='number'){
+        if(Number(q.utilise)>=q.limite){ showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
+        return true;
+      }
+      if(q && (q.mode==='admin'||q.mode==='aucun')) return true;   // accès terminé : déjà vérifié avant
+    } else if(!paieRpcAbsente(error)) console.warn('quota (serveur) :', error.message||error);
+  }catch(e){ console.warn('quota (serveur)', e); }
+  // Ancien calcul par jour (tant que la requête 19 n'est pas installée dans Supabase)
   try{
     const today = new Date().toISOString().slice(0,10);
     // select('*') : marche avant comme après la requête 15 (colonne « payees »)
@@ -220,40 +234,48 @@ async function countUsage(){
   }
 }
 // Ce que veut dire « génération » pour un élève
-function libQuota(n){ return n+' cours, exercices ou corrigés par jour'; }
-// Quand le compteur repart à zéro : minuit (heure de Côte d'Ivoire = heure UTC du compteur)
-function quotaReprise(){
-  const now=new Date();
-  const minuit=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
-  const ms=minuit-now, h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
-  const heure=minuit.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-  return {minuit, quand:(heure==='00:00'?'minuit':heure), dans:(h>0?h+' h '+String(m).padStart(2,'0'):m+' min')};
+function libQuota(n){ return n+' cours, exercices ou corrigés par 24\u00a0h'; }
+// « aujourd'hui à 15:20 », « demain à 11:50 », « le jeudi 10 décembre à 09:05 »
+function dateHeureFr(d){
+  const heure=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  const j=new Date(); j.setHours(0,0,0,0);
+  const jd=new Date(d.getTime()); jd.setHours(0,0,0,0);
+  const ecart=Math.round((jd-j)/86400000);
+  if(ecart===0) return 'aujourd\'hui à '+heure;
+  if(ecart===1) return 'demain à '+heure;
+  return 'le '+d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' à '+heure;
 }
-function showQuotaReached(limit, paid, p){
+// Quand le compteur repart à zéro : fin de la tranche de 24 h donnée par le serveur (requête 19), sinon minuit
+function quotaReprise(q){
+  const now=new Date();
+  let quand=(q && q.fenetre_fin) ? new Date(q.fenetre_fin) : null;
+  if(!quand || isNaN(quand.getTime())) quand=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
+  const ms=Math.max(0,quand-now), h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
+  return {minuit:quand, quand:dateHeureFr(quand), dans:(h>0?h+' h '+String(m).padStart(2,'0'):m+' min')};
+}
+function showQuotaReached(limit, paid, p, q){
   p = p || window.CURRENT_PROFILE || {};
-  const r=quotaReprise();
-  let texte, proposerFormules=!paid;
+  const r=quotaReprise(q);
+  const finIso=(q && q.fin_acces) ? q.fin_acces : (paid ? p.plan_expires_at : p.temp_access_expires_at);
+  const fin=finIso ? new Date(finIso) : null;
+  const finAvantReprise=!!(fin && !isNaN(fin.getTime()) && fin.getTime()<=r.minuit.getTime()+60000);
+  let texte, proposerFormules=true;
   if(paid){
     const nom = p.role==='teacher' ? 'votre abonnement' : ({day:'votre Pass Jour',week:'votre Pass Semaine',month:'votre formule mensuelle'}[p.plan]||'votre formule');
-    const fin = p.plan_expires_at ? new Date(p.plan_expires_at) : null;
-    const finAvantMinuit = !!(fin && fin.getTime()<=r.minuit.getTime());
-    texte='Vous avez utilisé les <b>'+limit+'</b> générations prévues par jour avec '+nom+' (une génération = un cours, un exercice ou un corrigé).<br><br>';
-    if(finAvantMinuit){
-      texte+='Votre formule se termine aujourd\'hui à <b>'+fin.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'</b>. Pour continuer, choisissez une nouvelle formule.';
-      proposerFormules=true;
-    } else {
-      texte+='Le compteur repart à zéro à <b>'+r.quand+'</b> (dans '+r.dans+').'
-        +(fin?' '+nom.charAt(0).toUpperCase()+nom.slice(1)+' reste valable jusqu\'au <b>'+fin.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'</b> : vous aurez de nouveau '+limit+' générations dès '+r.quand+'.':'');
-    }
+    texte='Vous avez utilisé les <b>'+limit+'</b> générations prévues pour 24&nbsp;h avec '+nom+' (une génération = un cours, un exercice ou un corrigé).<br><br>';
+    if(finAvantReprise) texte+=nom.charAt(0).toUpperCase()+nom.slice(1)+' se termine <b>'+dateHeureFr(fin)+'</b>.';
+    else texte+='Vous aurez de nouveau <b>'+limit+'</b> générations <b>'+r.quand+'</b> (dans '+r.dans+').';
+    texte+='<br><br>Pour continuer tout de suite, reprenez une formule : elle démarre immédiatement avec un compteur neuf.';
   } else {
-    texte='Vous avez utilisé vos <b>'+limit+'</b> générations d\'aujourd\'hui pendant l\'essai gratuit (une génération = un cours, un exercice ou un corrigé).<br><br>'
-      +'Le compteur repart à zéro à <b>'+r.quand+'</b> (dans '+r.dans+'). Pour en avoir davantage dès maintenant, choisissez une formule.';
+    texte='Vous avez utilisé vos <b>'+limit+'</b> générations gratuites prévues pour 24&nbsp;h (une génération = un cours, un exercice ou un corrigé).<br><br>';
+    if(finAvantReprise) texte+='Votre essai gratuit se termine <b>'+dateHeureFr(fin)+'</b>. Pour continuer, choisissez une formule.';
+    else texte+='Vous en aurez <b>'+limit+'</b> nouvelles <b>'+r.quand+'</b> (dans '+r.dans+'). Pour continuer dès maintenant, choisissez une formule.';
   }
   let ov=document.getElementById('quota-overlay');
   if(!ov){ ov=document.createElement('div'); ov.id='quota-overlay'; ov.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;font-family:DM Sans,sans-serif;padding:20px;'; document.body.appendChild(ov); }
   ov.innerHTML='<div style="max-width:400px;width:100%;background:#0c0c22;border:1px solid rgba(255,215,0,0.3);border-radius:16px;padding:28px 24px;text-align:center;">'
     +'<div style="font-size:40px;margin-bottom:8px;">📚</div>'
-    +'<div style="font-family:Cinzel,serif;font-size:17px;color:#FFD700;font-weight:700;margin-bottom:10px;">Limite du jour atteinte</div>'
+    +'<div style="font-family:Cinzel,serif;font-size:17px;color:#FFD700;font-weight:700;margin-bottom:10px;">Limite des 24&nbsp;h atteinte</div>'
     +'<div id="quota-texte" style="font-size:13px;color:#ccc;line-height:1.7;margin-bottom:18px;">'+texte+'</div>'
     +(!proposerFormules?'':'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\';showAccessExpired()" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-weight:700;cursor:pointer;margin-bottom:8px;">💳 Voir les formules</button>')
     +'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\'" style="width:100%;padding:11px;border:1px solid rgba(255,255,255,0.15);border-radius:10px;background:transparent;color:#999;cursor:pointer;">Fermer</button></div>';
@@ -976,7 +998,7 @@ return false;
       <h2 class="lp-h2">3 jours pour tout essayer</h2>
       <ul>
         <li>🎁 Toutes les fonctionnalités, sans paiement</li>
-        <li>⚡ Jusqu'à 4 cours, exercices ou corrections par jour</li>
+        <li>⚡ Jusqu'à 2 cours, exercices ou corrections par 24&nbsp;h</li>
         <li>💳 Ensuite, un abonnement mensuel payable avec Wave, si vous le souhaitez</li>
       </ul>
       <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Créer mon compte gratuit</button>
@@ -1152,7 +1174,7 @@ function proposerInscription(message){
     +'<div style="font-size:42px;margin-bottom:6px;">🎓</div>'
     +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:18px;color:#FFD700;margin-bottom:10px;">Tu as aimé ton cours ?</div>'
     +(message?'<div style="font-size:13px;color:#ffd98a;margin-bottom:10px;line-height:1.5;">'+escHtml(message)+'</div>':'')
-    +'<div style="font-size:14px;line-height:1.6;color:#cfcfe6;margin-bottom:18px;">Crée ton compte en 1 minute pour continuer : <b style="color:#fff;">3 jours gratuits</b>, jusqu\'à <b style="color:#fff;">4 cours, exercices ou corrigés par jour</b>.</div>'
+    +'<div style="font-size:14px;line-height:1.6;color:#cfcfe6;margin-bottom:18px;">Crée ton compte en 1 minute pour continuer : <b style="color:#fff;">3 jours gratuits</b>, jusqu\'à <b style="color:#fff;">'+libQuota(TRIAL_DAILY_LIMIT)+'</b>.</div>'
     +'<button onclick="fermerInvitation();openRegister()" style="width:100%;padding:14px;border:none;border-radius:11px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:Cinzel,serif;font-weight:800;font-size:14px;letter-spacing:.5px;cursor:pointer;">🎁 Créer mon compte gratuit</button>'
     +'<button onclick="fermerInvitation()" style="width:100%;margin-top:10px;padding:12px;border-radius:11px;background:transparent;border:1px solid rgba(255,255,255,0.2);color:#bbb;font-size:13px;cursor:pointer;">Plus tard</button>'
     +'<div style="margin-top:12px;font-size:12px;color:#888;">Déjà inscrit ? <a onclick="fermerInvitation();ouvrirConnexion()" style="color:#FFD700;cursor:pointer;font-weight:700;">Se connecter</a></div>'
@@ -4003,12 +4025,12 @@ function messageBienvenue(u){
   const nom=String(u.nom||'').trim();
   if(u.role==='teacher'){
     return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour votre inscription ! '
-      +'Votre essai gratuit de 3 jours est actif : vous pouvez générer 4 cours, exercices ou corrigés par jour.\n\n'
+      +'Votre essai gratuit de 3 jours est actif : vous pouvez générer '+libQuota(TRIAL_DAILY_LIMIT)+'.\n\n'
       +'Pour commencer sur briton-science.com : choisissez le cycle et la classe, puis la matière, écrivez le chapitre et touchez « Générer un cours » ou « Générer un exercice ».\n\n'
       +'Une question ? Répondez-moi ici.';
   }
   return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour ton inscription ! '
-    +'Ton essai gratuit de 3 jours est actif : tu peux générer 4 cours, exercices ou corrigés par jour.\n\n'
+    +'Ton essai gratuit de 3 jours est actif : tu peux générer '+libQuota(TRIAL_DAILY_LIMIT)+'.\n\n'
     +'Pour commencer sur briton-science.com :\n'
     +'1. Choisis ton cycle et ta classe.\n'
     +'2. Choisis la matière et écris la leçon que tu révises (ex. : Les suites numériques).\n'
@@ -4574,7 +4596,7 @@ function bandeauFinEssai(fin, ms){
 function buildAccessBanner(){
   // Visiteur en essai sans inscription
   if(estInvite()){
-    if(essaiInviteFait()) return '<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.04));border:1px solid rgba(46,196,182,0.45);border-radius:11px;padding:11px 14px;margin-bottom:12px;font-size:13px;color:#bff5ef;line-height:1.5;">✅ Tu as utilisé ton cours gratuit. <b style="color:#fff;">Crée ton compte</b> pour continuer : 3 jours gratuits, jusqu\'à 4 cours par jour.<div style="margin-top:9px;"><button onclick="openRegister()" style="padding:9px 16px;border:none;border-radius:9px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:12px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div></div>';
+    if(essaiInviteFait()) return '<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.04));border:1px solid rgba(46,196,182,0.45);border-radius:11px;padding:11px 14px;margin-bottom:12px;font-size:13px;color:#bff5ef;line-height:1.5;">✅ Tu as utilisé ton cours gratuit. <b style="color:#fff;">Crée ton compte</b> pour continuer : 3 jours gratuits, jusqu\'à '+TRIAL_DAILY_LIMIT+' cours par 24&nbsp;h.<div style="margin-top:9px;"><button onclick="openRegister()" style="padding:9px 16px;border:none;border-radius:9px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:800;font-size:12px;cursor:pointer;">🎁 Créer mon compte gratuit</button></div></div>';
     return '<div style="background:linear-gradient(135deg,rgba(255,215,0,0.14),rgba(255,215,0,0.04));border:1px solid rgba(255,215,0,0.45);border-radius:11px;padding:11px 14px;margin-bottom:12px;font-size:13px;color:#ffe9a3;line-height:1.5;">🎁 <b style="color:#fff;">Essai sans inscription</b> : génère <b style="color:#fff;">1 cours gratuit</b> maintenant. Choisis ta classe, la matière, écris le chapitre, puis touche « Générer un cours ».</div>';
   }
   // L'admin n'est pas limité dans le temps
