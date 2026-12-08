@@ -687,9 +687,9 @@ return false;
       <div style="font-size:11.5px;color:#9a9ab8;line-height:1.45;margin:6px 0 14px;color:#ffd98a;">🔑 C'est toi qui le choisis : personne ne te l'envoie. <b>Note-le bien</b>, il te servira pour te reconnecter. (Ce n'est pas le mot de passe de ton e-mail.)</div>
       <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Nom complet</label>
       <input id="reg-name" type="text" placeholder="Nom et prénom" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
-      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin:14px 0 6px;">Numéro WhatsApp <span style="color:#777;letter-spacing:1px;">(facultatif)</span></label>
+      <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin:14px 0 6px;">Numéro WhatsApp <span style="color:#FFD700;letter-spacing:1px;">(obligatoire)</span></label>
       <input id="reg-whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
-      <div style="font-size:11px;color:#8a8aa6;margin-top:5px;line-height:1.4;">Pour t'aider à bien démarrer. Hors Côte d'Ivoire : commence par l'indicatif (+33…).</div>
+      <div style="font-size:11px;color:#8a8aa6;margin-top:5px;line-height:1.4;">On t'y envoie le mode d'emploi pour bien démarrer. Hors Côte d'Ivoire : commence par l'indicatif (+33…).</div>
       <div id="reg-err1" style="display:none;margin-top:12px;padding:10px 14px;background:rgba(255,107,107,0.1);border:1px solid rgba(255,107,107,0.35);border-radius:8px;font-size:12.5px;color:#ff9a9a;line-height:1.5;"></div>
       <button onclick="etape1Suivante(this)" style="width:100%;padding:14px;border:none;border-radius:10px;margin-top:22px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-family:'Cinzel',serif;font-weight:700;font-size:13px;letter-spacing:1.5px;cursor:pointer;text-transform:uppercase;">Continuer →</button>
       <div style="text-align:center;margin-top:16px;font-size:12px;color:#888;">Déjà inscrit ? <span onclick="backToLogin()" style="color:#FFD700;cursor:pointer;font-weight:700;">Se connecter</span></div>
@@ -5120,7 +5120,7 @@ function regOnAge(){
   const fb=document.getElementById('reg-filiereBlock'); if(fb) fb.style.display=(regRole==='higher')?'block':'none';
 }
 
-// Numéro WhatsApp (facultatif) : renvoie '' si vide, le numéro au format +225XXXXXXXXXX, ou null s'il est invalide
+// Numéro WhatsApp (obligatoire à l'inscription depuis le 8 décembre 2026) : renvoie '' si vide, le numéro au format +225XXXXXXXXXX, ou null s'il est invalide
 function normaliserWhatsApp(v){
   const brut=String(v||'').trim();
   if(!brut) return '';
@@ -5169,7 +5169,9 @@ function verifierEtape1(){
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ erreurEtape1('reg-email','Cette adresse e-mail n\'est pas complète. Exemple : kouame@gmail.com'); return false; }
   if(pass.length<6){ erreurEtape1('reg-pass', pass ? 'Ton mot de passe est trop court : invente-en un d\'au moins 6 caractères (lettres ou chiffres).' : 'Invente ton mot de passe (6 caractères minimum) et note-le : personne ne te l\'envoie, c\'est toi qui le choisis.'); return false; }
   if(!name){ erreurEtape1('reg-name','Écris ton nom et ton prénom.'); return false; }
-  if(typeof normaliserWhatsApp==='function' && normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value)===null){ erreurEtape1('reg-whatsapp','Numéro WhatsApp incorrect : écris-le avec 10 chiffres (exemple : 07 58 40 51 78) ou laisse la case vide.'); return false; }
+  const wa=(typeof normaliserWhatsApp==='function') ? normaliserWhatsApp(document.getElementById('reg-whatsapp')?.value) : 'x';
+  if(wa===''){ erreurEtape1('reg-whatsapp','Écris ton numéro WhatsApp (exemple : 07 01 02 03 04). Pas de WhatsApp ? Utilise celui d\'un parent.'); return false; }
+  if(wa===null){ erreurEtape1('reg-whatsapp','Numéro WhatsApp incorrect : écris-le avec 10 chiffres (exemple : 07 01 02 03 04).'); return false; }
   erreurEtape1(null,'');
   return true;
 }
