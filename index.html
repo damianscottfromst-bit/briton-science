@@ -916,10 +916,10 @@ return false;
     <h1 class="lp-h1">Cours, exercices et corrigés, <span class="gold-text">en un clic</span></h1>
     <p class="lp-lead">Briton Science est une application d'éducation qui utilise l'intelligence artificielle. Choisissez votre classe, la matière et le chapitre : vous obtenez un cours complet, des exercices et la correction de votre copie notée sur 20.</p>
     <div class="lp-ctas">
-      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer maintenant, sans inscription</button>
+      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer gratuitement 3 jours</button>
       <button class="lp-btn lp-btn-ghost" onclick="document.getElementById('lp-exemples').scrollIntoView({behavior:'smooth'})">Voir des exemples ↓</button>
     </div>
-    <div class="lp-trust"><span>✓ 1 cours gratuit tout de suite, sans compte</span><span>✓ Sur téléphone et ordinateur</span><span>✓ Élèves, étudiants, enseignants</span></div>
+    <div class="lp-trust"><span>✓ 3 jours gratuits, aucun paiement</span><span>✓ Sur téléphone et ordinateur</span><span>✓ Élèves, étudiants, enseignants</span></div>
     <p class="lp-login-line">Déjà inscrit ? <a onclick="ouvrirConnexion()">Se connecter</a></p>
   </section>
 
@@ -1002,7 +1002,7 @@ return false;
         <li>💳 Ensuite, un abonnement mensuel payable avec Wave, si vous le souhaitez</li>
       </ul>
       <button class="lp-btn lp-btn-gold" onclick="openRegister()">🎁 Créer mon compte gratuit</button>
-      <p class="lp-login-line" style="margin-top:12px;">Pas encore décidé ? <a onclick="essayerSansCompte()">Essaie d'abord un cours, sans inscription</a></p>
+      <p class="lp-login-line" style="margin-top:12px;">Pas encore décidé ? <a onclick="document.getElementById('lp-exemples').scrollIntoView({behavior:'smooth'})">Regarde d'abord des exemples réels de cours</a></p>
     </div>
   </section>
 
@@ -1023,9 +1023,9 @@ return false;
   <!-- Appel final -->
   <section class="lp-sec lp-final">
     <h2 class="lp-h2">Prêt à réviser autrement ?</h2>
-    <p class="lp-sub">Génère ton premier cours tout de suite, sans inscription. Ensuite, crée ton compte pour 3 jours gratuits.</p>
+    <p class="lp-sub">Crée ton compte en 1 minute et profite de 3 jours gratuits : cours, exercices et corrigés du programme ivoirien.</p>
     <div class="lp-ctas">
-      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer maintenant, sans inscription</button>
+      <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer gratuitement 3 jours</button>
       <a class="lp-btn lp-btn-wa" href="https://wa.me/2250758405178?text=Bonjour%2C%20je%20voudrais%20des%20informations%20sur%20Briton%20Science" target="_blank" rel="noopener">💬 Une question ? WhatsApp</a>
     </div>
     <p class="lp-login-line">Déjà inscrit ? <a onclick="ouvrirConnexion()">Se connecter</a></p>
@@ -1071,7 +1071,7 @@ return false;
 
   <!-- Barre d'inscription collée en bas de l'écran (téléphone) -->
   <div id="lp-sticky">
-    <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essayer sans inscription</button>
+    <button class="lp-btn lp-btn-gold" onclick="essayerSansCompte(this)">✨ Essai gratuit 3 jours</button>
     <button class="lp-btn lp-btn-ghost lp-btn-small" onclick="ouvrirConnexion()">Connexion</button>
   </div>
 </div>
@@ -1098,8 +1098,9 @@ if(typeof majBarreAccueil==='function') majBarreAccueil();
 // ===== Accueil : le visiteur découvre l'application avant de s'inscrire =====
 function estConnecte(){ return !!(window.CURRENT_USER || (window.CURRENT_ROLE && window.CURRENT_ROLE!=='guest')); }
 function allerALApp(){ if(estConnecte()){ showPage('app'); initApp(); } else { essayerSansCompte(); } }
-// ===== ESSAI SANS INSCRIPTION : le visiteur génère 1 cours avant de créer son compte =====
-// Connexion anonyme Supabase (invisible) : le serveur /api/claude limite ces visiteurs (1 cours, plafond par jour).
+// ===== PLUS DE COURS GRATUIT SANS COMPTE (8 décembre 2026) =====
+// Le visiteur crée son compte (3 jours gratuits) avant de générer. Le serveur /api/claude refuse aussi les visiteurs sans compte.
+// Ancien fonctionnement (connexion anonyme Supabase) gardé plus bas mais plus utilisé.
 const CLE_ESSAI_INVITE='bs_essai_invite';
 function estInvite(){ return window.CURRENT_ROLE==='guest'; }
 function essaiInviteFait(){ try{ return localStorage.getItem(CLE_ESSAI_INVITE)==='fait'; }catch(e){ return false; } }
@@ -1117,7 +1118,12 @@ function inscritAGuider(){
   return !premierCoursFait();
 }
 function marquerEssaiInvite(){ try{ localStorage.setItem(CLE_ESSAI_INVITE,'fait'); }catch(e){} }
-async function essayerSansCompte(btn){
+// Les boutons « Essai gratuit » de la page d'accueil appellent toujours cette fonction : elle ouvre l'inscription.
+function essayerSansCompte(btn){
+  if(estConnecte()){ allerALApp(); return; }
+  openRegister();
+}
+async function ancienEssaiSansCompte(btn){
   if(estConnecte()){ allerALApp(); return; }
   const texte=btn?btn.innerHTML:'';
   if(btn){ btn.disabled=true; btn.innerHTML='⏳ Préparation de ton essai…'; }
@@ -5605,6 +5611,8 @@ window.addEventListener('DOMContentLoaded', async ()=>{
       const {data} = await supa.auth.getSession();
       if(data && data.session && data.session.user && data.session.user.is_anonymous===true){
         // Visiteur déjà venu en essai sans inscription : il revoit la page d'accueil (aucun essai de 3 jours démarré)
+        // Le cours sans compte n'existe plus : on ferme cette session de visiteur sur cet appareil
+        try{ await supa.auth.signOut({scope:'local'}); }catch(e){}
       } else if(data && data.session){
         // Un vrai utilisateur est connecté → on efface toute session admin résiduelle
         try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
