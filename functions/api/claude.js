@@ -6,6 +6,8 @@
 // ESSAI SANS INSCRIPTION : un visiteur sans compte (connexion anonyme Supabase) peut générer 1 cours.
 // Plafond par visiteur + plafond pour tous les visiteurs réunis par jour (requête SQL n° 7).
 // PLUS DE COURS GRATUIT SANS COMPTE (8 décembre 2026) : un visiteur sans compte est refusé avant tout appel à Claude.
+// RÉSERVATION (requête SQL n° 21) : une génération réserve sa place dès son 1er appel (plusieurs générations lancées
+//   en même temps ne dépassent plus la limite) ; la place est rendue si la génération échoue.
 // JOURNAL (requête SQL n° 20) : chaque demande est notée (refus, erreur, réponse, jetons, durée) pour la fiche de l'inscrit.
 // COMPTEUR SUR 24 H (requête SQL n° 19) : refus quand les générations de la tranche de 24 h sont épuisées.
 // LONGUES RÉPONSES : si l'application le demande (stream: true), la réponse est envoyée au fil de l'eau,
@@ -106,6 +108,27 @@ async function etatQuota(ctx) {
   } catch (e) { return null; }
 }
 
+// 3 quinquies) Réservation d'une génération (requête n° 21). null = fonction pas encore installée.
+function gidValide(g) { return (typeof g === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(g)) ? g : ''; }
+async function reserverGeneration(ctx, gid) {
+  try {
+    const r = await fetch(ctx.url + '/rest/v1/rpc/reserver_generation', {
+      method: 'POST', headers: { ...ctx.h, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_gid: gid })
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return (j && typeof j === 'object') ? j : null;
+  } catch (e) { return null; }
+}
+async function libererGeneration(ctx, gid) {
+  if (!gid) return;
+  try {
+    await fetch(ctx.url + '/rest/v1/rpc/liberer_generation', {
+      method: 'POST', headers: { ...ctx.h, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_gid: gid })
+    });
+  } catch (e) { /* la réservation expirera seule après 10 min */ }
+}
+
 // 3 quater) Journal de chaque demande à l'IA (fonction SQL « journal_requete_ia », requête n° 20)
 function apercuDemande(payload) {
   try {
@@ -195,6 +218,7 @@ export async function onRequestPost(context) {
 
   const debut = Date.now();
   let noter = null;   // note la demande dans le journal (requête n° 20)
+  let libererSurErreur = null;   // rend la place réservée si le serveur plante (requête n° 21)
   try {
     // ---- Contrôle d'accès ----
     const ctx = await verifierUtilisateur(context.request, context.env || {});
@@ -209,6 +233,15 @@ export async function onRequestPost(context) {
       if (context.waitUntil) context.waitUntil(p);
       return p;
     };
+    const gid = gidValide(payload && payload.meta && payload.meta.gid);
+    let reserve = false;   // une place a été réservée (ou l'était déjà) pour cette génération
+    const liberer = () => {
+      if (!reserve) return;
+      reserve = false;
+      const p = libererGeneration(ctx, gid);
+      if (context.waitUntil) context.waitUntil(p);
+    };
+    libererSurErreur = liberer;
     if (false) {   // ancien essai sans compte (désactivé)
       const c = await compterAppelInvite(ctx);
       if (!c) return repondre(503, { error: '🎁 L\'essai sans inscription est momentanément indisponible. Créez votre compte gratuit (3 jours) pour continuer.', code: 'ESSAI_INDISPONIBLE' });
@@ -221,7 +254,17 @@ export async function onRequestPost(context) {
       return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule pour continuer.', code: 'ACCES_EXPIRE' });
     }
     if (!d.admin && !d.invite) {
-      const q = await etatQuota(ctx);
+      const r = gid ? await reserverGeneration(ctx, gid) : null;
+      if (r && r.ok === false) {
+        if (Number(r.utilise) >= Number(r.limite)) {
+          noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + r.limite + ' générations par 24 h atteinte : Claude pas appelé' });
+          return repondre(403, { error: '📚 Limite atteinte : ' + r.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
+        }
+        noter({ statut: 'refuse', code: 'GENERATION_EN_COURS', detail: (Number(r.en_cours) || 0) + ' génération(s) déjà en cours, ' + r.utilise + ' faite(s) sur ' + r.limite + ' : Claude pas appelé' });
+        return repondre(403, { error: '⏳ Une autre génération est déjà en cours sur ce compte. Attends qu\'elle se termine, puis réessaie.', code: 'GENERATION_EN_COURS' });
+      }
+      if (r && r.ok === true) reserve = true;
+      const q = r ? null : await etatQuota(ctx);
       if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite)) {
         noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + q.limite + ' générations par 24 h atteinte : Claude pas appelé' });
         return repondre(403, { error: '📚 Limite atteinte : ' + q.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
@@ -229,6 +272,7 @@ export async function onRequestPost(context) {
       const appels = await compterAppel(ctx);
       const plafond = d.limite * APPELS_PAR_GENERATION + MARGE_APPELS;
       if (appels !== null && appels > plafond) {
+        liberer();
         noter({ statut: 'refuse', code: 'PLAFOND_JOUR', detail: 'trop d\'appels aujourd\'hui (' + appels + ') : Claude pas appelé' });
         return repondre(403, { error: '📚 Limite d\'utilisation du jour atteinte pour ce compte. Revenez demain.', code: 'PLAFOND_JOUR' });
       }
@@ -286,16 +330,19 @@ export async function onRequestPost(context) {
 
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
+      liberer();
       noter({ statut: 'erreur', modele: model, code: 'HTTP ' + response.status, detail: String(data?.error?.message || 'Erreur API') });
       return repondre(response.status, { error: data?.error?.message || 'Erreur API', status: response.status });
     }
     if (auFilDeLEau) {
       // Les morceaux de texte arrivent dès qu'ils sont écrits : la connexion ne reste jamais silencieuse
       const [versEleve, copie] = response.body.tee();
-      const fin = lireUsageFlux(copie).then(u => noter({
-        statut: statutFin(u.stop, u.erreur), modele: model, code: u.stop || '', detail: u.erreur || '',
-        tokens_entree: u.entree, tokens_sortie: u.sortie
-      }));
+      const fin = lireUsageFlux(copie).then(u => {
+        const st = statutFin(u.stop, u.erreur);
+        if (st === 'erreur' || st === 'interrompu') liberer();
+        return noter({ statut: st, modele: model, code: u.stop || '', detail: u.erreur || '',
+                       tokens_entree: u.entree, tokens_sortie: u.sortie });
+      });
       if (context.waitUntil) context.waitUntil(fin);
       return new Response(versEleve, {
         status: 200,
@@ -308,6 +355,7 @@ export async function onRequestPost(context) {
     return repondre(200, data);
 
   } catch (err) {
+    if (libererSurErreur) libererSurErreur();
     if (noter) noter({ statut: 'erreur', code: 'SERVEUR', detail: String((err && err.message) || err) });
     return repondre(500, { error: 'Erreur serveur : ' + err.message });
   }
