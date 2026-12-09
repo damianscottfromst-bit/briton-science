@@ -2623,6 +2623,8 @@ async function pdfDansNavigateur(content,titre){
   document.body.appendChild(ov);
 }
 function chargerScript(src){ return new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>ko(new Error('script')); document.head.appendChild(s); }); }
+// Bouton « Télécharger le PDF » de la page partagée (cours venu de Facebook / TikTok, ouvert dans Chrome)
+function telechargerPdfPartage(){ const p=window.__pdfPartage; if(!p){ window.print(); return; } telechargerFichierPdf(p.h,p.t,true); }
 // Ouvert dans Chrome/Safari avec #pdf=… : affiche le cours prêt à enregistrer en PDF (contenu nettoyé : aucun script)
 async function ouvrirPdfPartage(){
   const m=(location.hash||'').match(/^#pdf=([A-Za-z0-9_\-]{2,})$/);
@@ -2635,7 +2637,9 @@ async function ouvrirPdfPartage(){
     if(typeof DOMPurify==='undefined') await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js');
     let h=DOMPurify.sanitize(String(d.h||''),{USE_PROFILES:{html:true,svg:true,svgFilters:true},FORBID_TAGS:['style','form','input','button','textarea','select','iframe','object','embed']});
     h=h.replace(/\\(href|url)\b/g,'\\text');
-    const html=buildPrintHTML(h, escHtml(String(d.t||'Cours').slice(0,120)), true);
+    const titrePartage=String(d.t||'Cours').slice(0,120);
+    window.__pdfPartage={h:h,t:titrePartage};
+    const html=buildPrintHTML(h, escHtml(titrePartage), true);
     document.open(); document.write(html); document.close();
     return true;
   }catch(e){
@@ -2644,9 +2648,192 @@ async function ouvrirPdfPartage(){
     return false;
   }
 }
-// Télécharger en PDF — ouvre une fenêtre dédiée (fiable sur ordinateur ET téléphone)
+// ===== TÉLÉCHARGER EN PDF (9 décembre 2026) =====
+// Le PDF est FABRIQUÉ dans la page puis enregistré comme un vrai fichier (dossier Téléchargements), sans fenêtre « Imprimer ».
+// Avant : nouvelle fenêtre + « Imprimer » → « Enregistrer au format PDF ». Sur certains téléphones (application installée,
+// navigateurs sans impression, fenêtres bloquées), rien ne se passait. Cette ancienne méthode reste en secours.
 function downloadPDF(content,titre){
-if(estNavigateurIntegre()){ pdfDansNavigateur(content,titre); return; }
+  if(estNavigateurIntegre()){ pdfDansNavigateur(content,titre); return; }
+  telechargerFichierPdf(content,titre,false);
+}
+const PDF_OUTILS={
+  h2c:'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+  jspdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.0/jspdf.umd.min.js'
+};
+const PDF_PAGE={l:794,h:1123,haut:57,bas:68};   // page A4 en pixels (96 ppp) ; marges haute et basse ≈ 15 mm et 18 mm
+let PDF_DERNIER=null, PDF_EN_COURS=false;
+const pausePdf=ms=>new Promise(r=>setTimeout(r,ms));
+async function attendreQue(test,maxMs){ const t0=Date.now(); while(Date.now()-t0<maxMs){ try{ if(test()) return true; }catch(e){} await pausePdf(120); } return false; }
+async function chargerOutilsPdf(){
+  if(!(window.jspdf && window.jspdf.jsPDF)) await chargerScript(PDF_OUTILS.jspdf);
+  if(!(window.jspdf && window.jspdf.jsPDF)) throw new Error('jsPDF indisponible');
+}
+// Nom du fichier sans accents ni signes spéciaux : certains téléphones remplacent sinon le nom par « download »
+function nomFichierPdf(titre){
+  let n=String(titre||'').replace(/<[^>]*>/g,'');
+  try{ n=n.normalize('NFD').replace(/[\u0300-\u036f]/g,''); }catch(e){}
+  n=n.replace(/[œŒ]/g,'oe').replace(/[æÆ]/g,'ae').replace(/[’‘`´]/g,"'").replace(/[^A-Za-z0-9 ._'()+=,-]+/g,' ')
+     .replace(/'/g,' ').replace(/\s*-(\s*-)+\s*/g,' - ').replace(/\s+/g,' ').replace(/^[\s.-]+|[\s.-]+$/g,'').slice(0,110).trim();
+  return (n||'Cours Briton Science')+'.pdf';
+}
+// Petite fenêtre (préparation, PDF prêt, échec). Couleurs en !important : elle s'affiche aussi sur la page « prête à imprimer ».
+function fenetrePdfFichier(contenu){
+  let o=document.getElementById('pdf-fichier-overlay');
+  if(!o){
+    o=document.createElement('div'); o.id='pdf-fichier-overlay';
+    o.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:20px;font-family:DM Sans,Arial,sans-serif;';
+    document.body.appendChild(o);
+  }
+  o.innerHTML='<div style="max-width:380px;width:100%;background:linear-gradient(160deg,#17173c,#0b0b22);border:1px solid rgba(255,215,0,0.45);border-radius:18px;padding:24px 20px;text-align:center;color:#f0f0f8 !important;box-shadow:0 20px 60px rgba(0,0,0,0.6);">'+contenu+'</div>';
+  return o;
+}
+function fermerPdfFichier(){ const o=document.getElementById('pdf-fichier-overlay'); if(o) o.remove(); }
+const PDF_BTN2='width:100%;margin-top:10px;padding:12px;border-radius:11px;background:transparent;border:1px solid rgba(255,255,255,0.25);color:#d8d8ea !important;font-size:13px;cursor:pointer;font-family:DM Sans,Arial,sans-serif;';
+async function telechargerFichierPdf(content,titre,partage){
+  if(PDF_EN_COURS) return;
+  PDF_EN_COURS=true;
+  window.__pdfSecours={content,titre,partage};
+  const etape=t=>fenetrePdfFichier('<div style="font-size:40px;margin-bottom:6px;">⏳</div>'
+    +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:17px;color:#FFD700 !important;margin-bottom:10px;">Préparation de ton PDF…</div>'
+    +'<div style="font-size:14px;line-height:1.6;color:#cfcfe6 !important;">'+t+'</div>');
+  etape('Patiente quelques secondes.');
+  try{
+    const blob=await fabriquerPdf(content,titre,partage,(i,n)=>etape('Page '+i+' sur '+n+'…'));
+    pdfPret(blob,nomFichierPdf(titre));
+  }catch(e){
+    console.warn('pdf fichier', e);
+    pdfEchec(e);
+  }finally{ PDF_EN_COURS=false; }
+}
+function pdfPret(blob,nom){
+  if(PDF_DERNIER && PDF_DERNIER.url){ try{ URL.revokeObjectURL(PDF_DERNIER.url); }catch(e){} }
+  const url=URL.createObjectURL(blob);
+  let fichier=null; try{ fichier=new File([blob],nom,{type:'application/pdf'}); }catch(e){}
+  let partageable=false; try{ partageable=!!(fichier && navigator.canShare && navigator.share && navigator.canShare({files:[fichier]})); }catch(e){}
+  PDF_DERNIER={url,nom,fichier};
+  const taille=(blob.size/1048576).toFixed(1).replace('.',',')+' Mo';
+  fenetrePdfFichier('<div style="font-size:40px;margin-bottom:6px;">✅</div>'
+    +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:17px;color:#FFD700 !important;margin-bottom:8px;">Ton PDF est prêt</div>'
+    +'<div style="font-size:12.5px;color:#cfcfe6 !important;margin-bottom:16px;line-height:1.5;word-break:break-word;">'+escHtml(nom)+' · '+taille+'</div>'
+    +'<a id="pdf-enregistrer" href="'+url+'" download="'+escHtml(nom)+'" onclick="pdfEnregistre()" style="display:block;padding:14px;border-radius:11px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a !important;font-family:Cinzel,serif;font-weight:800;font-size:14px;text-decoration:none;">📥 Enregistrer le PDF</a>'
+    +(partageable?'<button id="pdf-partager" onclick="partagerPdf()" style="width:100%;margin-top:10px;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#128C7E,#25D366);color:#fff !important;font-weight:800;font-size:13.5px;cursor:pointer;font-family:DM Sans,Arial,sans-serif;">📤 Envoyer (WhatsApp…)</button>':'')
+    +'<div id="pdf-info" style="font-size:12px;color:#9a9ab8 !important;line-height:1.5;margin-top:12px;">Il sera enregistré dans tes <b style="color:#fff !important;">Téléchargements</b>.</div>'
+    +'<button onclick="fermerPdfFichier()" style="'+PDF_BTN2+'">Fermer</button>');
+}
+function pdfEnregistre(){
+  setTimeout(()=>{ const i=document.getElementById('pdf-info'); if(i) i.innerHTML='✅ Enregistré. Tu le trouves dans tes <b style="color:#fff !important;">Téléchargements</b> (application <b style="color:#fff !important;">Fichiers</b> du téléphone).'; },400);
+}
+async function partagerPdf(){
+  const d=PDF_DERNIER; if(!d || !d.fichier) return;
+  try{ await navigator.share({files:[d.fichier], title:d.nom.replace(/\.pdf$/i,'')}); }
+  catch(e){ if(!e || e.name!=='AbortError') console.warn('partage pdf', e); }
+}
+function pdfEchec(e){
+  const s=window.__pdfSecours||{};
+  const motif=String((e&&(e.message||e.name))||e||'inconnu').slice(0,90);
+  fenetrePdfFichier('<div style="font-size:40px;margin-bottom:6px;">⚠️</div>'
+    +'<div style="font-family:Cinzel,serif;font-weight:800;font-size:17px;color:#FFD700 !important;margin-bottom:10px;">Le PDF n\'a pas pu être préparé</div>'
+    +'<div style="font-size:13.5px;line-height:1.6;color:#cfcfe6 !important;margin-bottom:16px;">Vérifie ta connexion Internet, puis réessaie. Sinon, ouvre la version à imprimer et choisis «&nbsp;Enregistrer au format PDF&nbsp;».</div>'
+    +'<button onclick="reessayerPdf()" style="width:100%;padding:14px;border-radius:11px;border:none;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a !important;font-family:Cinzel,serif;font-weight:800;font-size:14px;cursor:pointer;">🔄 Réessayer</button>'
+    +'<button onclick="secoursPdf()" style="'+PDF_BTN2+'">🖨️ Version à imprimer</button>'
+    +'<div style="font-size:10.5px;color:#8a8aa6 !important;margin-top:10px;">Motif : '+escHtml(motif)+'</div>'
+    +'<button onclick="fermerPdfFichier()" style="'+PDF_BTN2+'">Fermer</button>');
+}
+function reessayerPdf(){ const s=window.__pdfSecours; if(s) telechargerFichierPdf(s.content,s.titre,s.partage); }
+function secoursPdf(){
+  const s=window.__pdfSecours; fermerPdfFichier();
+  if(!s) return;
+  if(s.partage){ window.print(); return; }   // page « prête à imprimer » déjà affichée
+  ouvrirVersionImprimable(s.content,s.titre);
+}
+// Fabrique le PDF : le cours est mis en page (format A4, formules MathJax) dans un cadre invisible,
+// découpé en pages sans couper de ligne, de formule ni de figure, puis chaque page est photographiée (html2canvas) dans le PDF (jsPDF).
+async function fabriquerPdf(content,titre,partage,progres){
+  await chargerOutilsPdf();
+  const html=buildPrintHTML(content,escHtml(String(titre||'Cours')),partage,true);
+  const fr=document.createElement('iframe');
+  fr.setAttribute('aria-hidden','true'); fr.tabIndex=-1;
+  fr.style.cssText='position:fixed;left:-20000px;top:0;width:'+PDF_PAGE.l+'px;height:'+PDF_PAGE.h+'px;border:0;pointer-events:none;';
+  document.body.appendChild(fr);
+  try{
+    const w=fr.contentWindow, d=fr.contentDocument;
+    d.open(); d.write(html); d.close();
+    await attendreQue(()=>d.readyState==='complete',20000);
+    if(!(await attendreQue(()=>typeof w.html2canvas==='function' || w.__bsH2C==='erreur',20000)) || typeof w.html2canvas!=='function') throw new Error('html2canvas indisponible');
+    await attendreQue(()=>!!w.__bsPret,30000);   // formules prêtes (ou MathJax indisponible : le texte reste lisible)
+    try{ if(d.fonts && d.fonts.ready) await Promise.race([d.fonts.ready,pausePdf(4000)]); }catch(e){}
+    await attendreQue(()=>Array.from(d.images).every(im=>im.complete),8000);
+    const H=Math.ceil(Math.max(d.documentElement.scrollHeight,d.body.scrollHeight));
+    fr.style.height=H+'px';
+    await pausePdf(80);
+    const pages=decouperPages(d,w,PDF_PAGE.h-PDF_PAGE.haut-PDF_PAGE.bas);
+    const n=pages.length;
+    // Accélère beaucoup : pour chaque page, l'intérieur des formules et figures des AUTRES pages n'est pas recopié
+    // (le cadre de la formule reste en place, la mise en page ne bouge pas)
+    const sy=w.scrollY||0, posSvg=new WeakMap();
+    d.querySelectorAll('svg').forEach(sv=>{ if(!sv.ownerSVGElement){ const r=sv.getBoundingClientRect(); posSvg.set(sv,[r.top+sy,r.bottom+sy]); } });
+    const horsPage=(el,y0,y1)=>{ let r=el.ownerSVGElement; if(!r) return false; while(r.ownerSVGElement) r=r.ownerSVGElement; const p=posSvg.get(r); return !!p && (p[1]<y0-40 || p[0]>y1+40); };
+    const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+    const mm=210/PDF_PAGE.l, echelle=n>12?1.5:2, blocMax=PDF_PAGE.h*2.7;
+    // Les pages sont photographiées par blocs de 2 ou 3 (plus rapide), puis découpées
+    let i=0;
+    while(i<n){
+      let j=i; while(j+1<n && pages[j+1][1]-pages[i][0]<=blocMax) j++;
+      if(progres) progres(i+1,n);
+      const y0=pages[i][0], y1=pages[j][1], hb=Math.max(1,Math.ceil(y1-y0));
+      const cv=await w.html2canvas(d.documentElement,{x:0,y:y0,width:PDF_PAGE.l,height:hb,scale:echelle,backgroundColor:'#ffffff',windowWidth:PDF_PAGE.l,windowHeight:H,scrollX:0,scrollY:0,useCORS:true,logging:false,ignoreElements:el=>el.tagName==='MJX-ASSISTIVE-MML' || horsPage(el,y0,y1)});
+      for(let k=i;k<=j;k++){
+        if(progres && k>i) progres(k+1,n);
+        const hk=Math.max(1,Math.ceil(pages[k][1]-pages[k][0]));
+        const pc=document.createElement('canvas'); pc.width=Math.round(PDF_PAGE.l*echelle); pc.height=Math.round(hk*echelle);
+        const ctx=pc.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,pc.width,pc.height);
+        ctx.drawImage(cv,0,Math.round((pages[k][0]-y0)*echelle),pc.width,pc.height,0,0,pc.width,pc.height);
+        if(k>0) pdf.addPage('a4','portrait');
+        pdf.addImage(pc.toDataURL('image/jpeg',0.9),'JPEG',0,PDF_PAGE.haut*mm,210,hk*mm,undefined,'FAST');
+        pc.width=0; pc.height=0;
+        pdf.setFontSize(9); pdf.setTextColor(120,120,120);
+        pdf.text('Briton Science  -  briton-science.com  -  page '+(k+1)+' / '+n,105,289,{align:'center'});
+      }
+      cv.width=0; cv.height=0;
+      i=j+1;
+      await pausePdf(0);
+    }
+    return pdf.output('blob');
+  }finally{ fr.remove(); }
+}
+// Positions des coupures de page : jamais au milieu d'une ligne de texte, d'une formule, d'une figure ou d'une ligne de tableau ;
+// un titre resté seul en bas de page passe à la page suivante.
+function decouperPages(d,w,Hc){
+  const sy=w.scrollY||0, total=Math.ceil(Math.max(d.documentElement.scrollHeight,d.body.scrollHeight));
+  const boites=[];
+  const ajouter=r=>{ if(r && r.height>0.5 && r.width>0.5) boites.push([r.top+sy,r.bottom+sy]); };
+  const tw=d.createTreeWalker(d.body,4), rg=d.createRange();   // 4 = textes
+  let nd;
+  while((nd=tw.nextNode())){
+    if(!nd.nodeValue || !nd.nodeValue.trim()) continue;
+    const p=nd.parentElement; if(p && p.closest('svg,mjx-container,script,style')) continue;
+    rg.selectNodeContents(nd);
+    for(const r of rg.getClientRects()) ajouter(r);
+  }
+  d.querySelectorAll('svg,img,canvas,tr,mjx-container,hr,h1,h2,h3,h4,h5').forEach(el=>ajouter(el.getBoundingClientRect()));
+  const fins=[...new Set(boites.map(b=>Math.ceil(b[1])+2))].sort((a,b)=>a-b);
+  const libre=y=>!boites.some(b=>b[0]<y-0.5 && b[1]>y+0.5);
+  const titres=Array.from(d.querySelectorAll('h1,h2,h3,h4')).map(h=>{ const r=h.getBoundingClientRect(); return [r.top+sy,r.bottom+sy]; });
+  const pages=[]; let s=0;
+  while(s<total-2 && boites.some(b=>b[1]>s+2)){
+    const L=s+Hc;
+    if(L>=total){ pages.push([s,total]); break; }
+    let c=null;
+    for(let k=fins.length-1;k>=0;k--){ const y=fins[k]; if(y>L) continue; if(y<=s+Hc*0.35) break; if(libre(y)){ c=y; break; } }
+    if(c===null) c=L;
+    for(const [ht,hb] of titres){ if(hb<=c && hb>c-Hc*0.12 && ht>s+Hc*0.35){ const y=Math.floor(ht)-3; if(libre(y)) c=y; break; } }
+    pages.push([s,c]); s=c;
+  }
+  if(!pages.length) pages.push([0,Math.max(1,Math.min(total,Hc))]);
+  return pages;
+}
+// Ancienne méthode, gardée en secours : nouvelle fenêtre prête à imprimer (« Enregistrer au format PDF »)
+function ouvrirVersionImprimable(content,titre){
 const html=buildPrintHTML(content,titre);
 // Ouvrir une nouvelle fenêtre/onglet : sur mobile, l'iframe caché imprime la page parente (fond sombre),
 // alors qu'une vraie fenêtre n'imprime QUE le document.
@@ -2675,7 +2862,7 @@ function buildExerciseWithCorrection(){
 }
 
 // Construire le HTML d'impression (avec MathJax + en-tête Briton Science)
-function buildPrintHTML(content,titre,partage){
+function buildPrintHTML(content,titre,partage,fichier){
 const date=new Date().toLocaleDateString('fr-FR');
 // Nettoyer les couleurs sombres (thème écran) pour un PDF lisible : titres en gras doré foncé, reste en noir
 let c=content;
@@ -2711,8 +2898,9 @@ c=c.replace(/\u0002(\d+)\u0002/g,(m,i)=>keep[+i]);
 }
 return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${titre}</title>
-<script>window.MathJax={${partage?"loader:{load:['ui/safe']},":''}tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']]},options:{skipHtmlTags:['script','noscript','style','textarea','pre']}};<\/script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
+<script>window.MathJax={${partage?"loader:{load:['ui/safe']},":''}tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']]},${fichier?"svg:{fontCache:'none'},startup:{pageReady:function(){return MathJax.startup.defaultPageReady().then(function(){window.__bsPret=true;},function(){window.__bsPret='erreur';});}},":''}options:{skipHtmlTags:['script','noscript','style','textarea','pre']}};<\/script>
+${fichier?`<script src="${PDF_OUTILS.h2c}" onerror="window.__bsH2C='erreur'"><\/script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" onerror="window.__bsPret='sans-maths'"><\/script>`:`<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>`}
 <style>
 @page{
   margin:2cm 2cm 2.4cm 2cm;
@@ -2748,13 +2936,16 @@ body{text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;}
 .print-bar span{color:#fff !important;font-size:11px;display:block;margin-top:5px;font-family:Arial,sans-serif;}
 .print-spacer{height:70px;}
 @media print{.print-bar,.print-spacer{display:none !important;}}
+${fichier?'html,body{width:794px !important;max-width:none !important;margin:0 !important;overflow:hidden;}body{padding:4px 60px 26px !important;box-sizing:border-box;}mjx-container[display="true"]{margin:10px 0 !important;}mjx-container svg{display:inline-block !important;margin:0 !important;max-width:none !important;background:transparent !important;}mjx-container mjx-assistive-mml,mjx-assistive-mml{display:none !important;}':''}
 </style></head><body>
-<div class="print-bar">
-<button onclick="window.print()">📄 Télécharger / Imprimer en PDF</button>
-<span>Choisissez « Enregistrer au format PDF » dans les options d'impression</span>
-${partage?'<a href="/" style="display:inline-block;margin-top:6px;color:#FFD700 !important;font-size:12px;font-family:Arial,sans-serif;">← Retour à Briton Science</a>':''}
+${fichier?'':`<div class="print-bar">
+${partage?`<button onclick="if(typeof telechargerPdfPartage==='function'){telechargerPdfPartage()}else{window.print()}">📥 Télécharger le PDF</button>
+<span>Le fichier sera enregistré dans tes Téléchargements</span>
+<a href="javascript:void(0)" onclick="window.print()" style="display:inline-block;margin:6px 10px 0;color:#bbb !important;font-size:12px;font-family:Arial,sans-serif;">🖨️ Imprimer</a>`:`<button onclick="window.print()">📄 Télécharger / Imprimer en PDF</button>
+<span>Choisissez « Enregistrer au format PDF » dans les options d'impression</span>`}
+${partage?'<a href="/" style="display:inline-block;margin:6px 10px 0;color:#FFD700 !important;font-size:12px;font-family:Arial,sans-serif;">← Retour à Briton Science</a>':''}
 </div>
-<div class="print-spacer"${partage?' style="height:108px"':''}></div>
+<div class="print-spacer"${partage?' style="height:118px"':''}></div>`}
 <div class="header">
 <div class="logo">✦ BRITON SCIENCE</div>
 <div class="sub">Plateforme Éducative — Côte d'Ivoire</div>
