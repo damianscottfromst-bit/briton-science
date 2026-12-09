@@ -1,13 +1,17 @@
 // ===== BRITON SCIENCE — Service Worker PWA =====
-const CACHE_NAME = 'briton-science-v1';
+const CACHE_NAME = 'briton-science-v2';  // v2 : nouveau logo (icônes icon-bs-*)
 const OFFLINE_URL = '/index.html';
 
 // Fichiers à mettre en cache pour le mode hors-ligne
 const ASSETS_TO_CACHE = [
   '/index.html',
   '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png'
+  '/icon-bs-192.png',
+  '/icon-bs-512.png',
+  '/icon-bs-maskable-192.png',
+  '/icon-bs-maskable-512.png',
+  '/apple-touch-icon-bs.png',
+  '/favicon-bs-48.png'
 ];
 
 // ===== INSTALLATION =====
@@ -86,8 +90,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'Briton Science';
   const options = {
     body: data.body || 'Nouvelle notification',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon-bs-192.png',
+    badge: '/icon-bs-192.png',
     data: { url: data.url || '/' }
   };
   event.waitUntil(self.registration.showNotification(title, options));
