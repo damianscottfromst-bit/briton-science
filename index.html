@@ -78,6 +78,32 @@ const SOURCE_AUTO=(function(){
   }catch(e){}
   return maintenant;
 })();
+// ===== PARRAINAGE (requête 22) : lien « briton-science.com/?parrain=CODE », gardé 30 jours sur l'appareil =====
+const CODE_PARRAIN=(function(){
+  try{
+    const q=new URLSearchParams(location.search||'');
+    const c=String(q.get('parrain')||'').trim().toUpperCase();
+    if(/^[A-Z0-9]{6}$/.test(c)){ localStorage.setItem('bs_parrain', JSON.stringify({c:c,t:Date.now()})); return c; }
+    const x=JSON.parse(localStorage.getItem('bs_parrain')||'null');
+    if(x && /^[A-Z0-9]{6}$/.test(String(x.c||'')) && Date.now()-Number(x.t)<30*864e5) return String(x.c);
+  }catch(e){}
+  return null;
+})();
+// ===== VILLES DE CÔTE D'IVOIRE (requête 22) =====
+const VILLES_GRANDES=["Abidjan", "Bouaké", "Daloa", "Yamoussoukro", "San-Pédro", "Korhogo", "Man", "Gagnoa"];
+const VILLES_AUTRES=["Abengourou", "Aboisso", "Adiaké", "Adzopé", "Agboville", "Agnibilékrou", "Akoupé", "Anyama", "Arrah", "Bangolo", "Béoumi", "Biankouma", "Bingerville", "Bocanda", "Bondoukou", "Bongouanou", "Bonoua", "Bouaflé", "Bouna", "Boundiali", "Dabou", "Danané", "Daoukro", "Dimbokro", "Divo", "Duékoué", "Ferkessédougou", "Grand-Bassam", "Grand-Lahou", "Guiglo", "Issia", "Jacqueville", "Katiola", "Lakota", "M'Bahiakro", "Mankono", "Odienné", "Oumé", "Sassandra", "Séguéla", "Sinfra", "Soubré", "Tabou", "Tanda", "Tiassalé", "Tingréla", "Touba", "Toumodi", "Vavoua", "Zuénoula"];
+function optionsVilles(sel){
+  const o=(v,lab)=>'<option value="'+escHtml(v).replace(/"/g,'&quot;').replace(/'/g,'&#39;')+'"'+(sel===v?' selected':'')+'>'+escHtml(lab||v)+'</option>';
+  return '<option value="">— Choisir la ville —</option><optgroup label="Grandes villes">'+o('Abidjan','Abidjan (toutes les communes)')+VILLES_GRANDES.slice(1).map(v=>o(v)).join('')
+    +'</optgroup><optgroup label="Autres villes">'+VILLES_AUTRES.map(v=>o(v)).join('')+'</optgroup>'+o('__autre','Autre ville (je l’écris)…');
+}
+// Ville choisie dans une liste (+ case « Autre ville ») : '' si rien de valable
+function villeChoisie(selId, autreId){
+  const s=document.getElementById(selId); if(!s) return '';
+  const v=s.value==='__autre' ? String((document.getElementById(autreId)||{}).value||'') : String(s.value||'');
+  const t=v.replace(/\s+/g,' ').trim();
+  return (t.length>=2 && t.length<=60 && /[A-Za-zÀ-ÿ]/.test(t) && !/[<>{}\\|@#$%*=_]/.test(t)) ? t : '';
+}
 function initSupabase(){
   try{
     if(window.supabase && window.supabase.createClient){
@@ -199,11 +225,18 @@ async function usageAllowed(){
     const {data,error}=await supa.rpc('etat_quota');
     if(!error){
       const q=(typeof data==='string')?JSON.parse(data):(data||{});
+      if(q && typeof q.bonus==='number' && ('bonus_generations' in p)) p.bonus_generations=q.bonus;
       if(q && (q.mode==='essai'||q.mode==='paye') && typeof q.limite==='number'){
-        if(Number(q.utilise)>=q.limite){ showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
-        if(Number(q.utilise)+(Number(q.en_cours)||0)>=q.limite){ showGenerationEnCours(); return false; }
+        const b=Number(q.bonus)||0;   // générations offertes (parrainage, requête 22)
+        if(Number(q.utilise)>=q.limite+b){ showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
+        if(Number(q.utilise)+(Number(q.en_cours)||0)>=q.limite+b){ showGenerationEnCours(); return false; }
         return true;
       }
+      if(q && q.mode==='bonus'){   // essai ou formule terminé, mais générations offertes
+        if((Number(q.en_cours)||0)>=(Number(q.bonus)||0)){ showGenerationEnCours(); return false; }
+        return true;
+      }
+      if(q && q.mode==='aucun' && !accessActive(p).active){ showAccessExpired(); return false; }   // générations offertes déjà utilisées
       if(q && (q.mode==='admin'||q.mode==='aucun')) return true;   // accès terminé : déjà vérifié avant
     } else if(!paieRpcAbsente(error)) console.warn('quota (serveur) :', error.message||error);
   }catch(e){ console.warn('quota (serveur)', e); }
@@ -231,7 +264,7 @@ async function countUsage(){
       // Requête 21 : on indique la génération comptée (sa place réservée est rendue) ; sinon ancien compteur
       let {error}=await supa.rpc('compter_generation',{p_gid:window.__gidIA||''});
       if(error && paieRpcAbsente(error)) ({error}=await supa.rpc('increment_usage'));
-      if(!error) return;
+      if(!error){ if(window.CURRENT_PROFILE && ('bonus_generations' in window.CURRENT_PROFILE)) setTimeout(rafraichirBonus,400); return; }
       console.warn('compteur', error.message||error);
     }catch(e){ console.warn('compteur', e); }
     await new Promise(r=>setTimeout(r,1500));
@@ -293,6 +326,7 @@ function showQuotaReached(limit, paid, p, q){
     +'<div style="font-family:Cinzel,serif;font-size:17px;color:#FFD700;font-weight:700;margin-bottom:10px;">Limite des 24&nbsp;h atteinte</div>'
     +'<div id="quota-texte" style="font-size:13px;color:#ccc;line-height:1.7;margin-bottom:18px;">'+texte+'</div>'
     +(!proposerFormules?'':'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\';showAccessExpired()" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-weight:700;cursor:pointer;margin-bottom:8px;">💳 Voir les formules</button>')
+    +(parrainageActif()?'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\';ouvrirParrainage()" style="width:100%;padding:12px;border:1px solid rgba(37,211,102,0.5);border-radius:10px;background:rgba(37,211,102,0.12);color:#bff5d2;font-weight:700;cursor:pointer;margin-bottom:8px;font-family:DM Sans,sans-serif;">🎁 '+((p&&p.role==='teacher')?'Invitez un collègue':'Invite un ami')+' : +2 générations offertes</button>':'')
     +'<button onclick="document.getElementById(\'quota-overlay\').style.display=\'none\'" style="width:100%;padding:11px;border:1px solid rgba(255,255,255,0.15);border-radius:10px;background:transparent;color:#999;cursor:pointer;">Fermer</button></div>';
   ov.style.display='flex';
 }
@@ -465,6 +499,33 @@ body.lp-verif #page-home{visibility:hidden}
 /* « Ta classe exacte » : demandée une fois aux inscrits d'avant la mise à jour */
 .classe-carte{padding:12px 14px;margin-bottom:14px;border-radius:11px;background:rgba(108,99,255,0.08);border:1px solid rgba(108,99,255,0.4);font-size:12.5px;color:#d8d8ea;}
 .classe-carte b{color:#fff;}
+.ville-carte{background:rgba(255,215,0,0.07);border-color:rgba(255,215,0,0.45);}
+.parr-carte{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:11px;background:linear-gradient(135deg,rgba(37,211,102,0.12),rgba(37,211,102,0.03));border:1px solid rgba(37,211,102,0.4);font-size:12.5px;color:#d8f5e3;line-height:1.45;}
+.parr-carte b{color:#fff;}
+.parr-bonus{color:#FFD700;}
+.parr-btn{flex-shrink:0;padding:8px 14px;border:none;border-radius:9px;background:linear-gradient(135deg,#128C7E,#25D366);color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.parr-overlay{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.85);display:none;align-items:center;justify-content:center;padding:18px;overflow-y:auto;font-family:'DM Sans',sans-serif;}
+.parr-boite{width:100%;max-width:430px;margin:auto;background:linear-gradient(160deg,#17173c,#0b0b22);border:1px solid rgba(37,211,102,0.45);border-radius:18px;padding:22px 18px;color:#e8e8f4;box-shadow:0 20px 60px rgba(0,0,0,0.6);}
+.parr-titre{font-family:'Cinzel',serif;font-weight:800;font-size:18px;color:#FFD700;text-align:center;margin-bottom:10px;}
+.parr-regle{font-size:13px;line-height:1.6;color:#cfcfe6;margin-bottom:14px;}
+.parr-regle b{color:#fff;}
+.parr-lien{display:flex;gap:6px;}
+.parr-lien input{flex:1;min-width:0;padding:10px 11px;border-radius:9px;background:#15152e;border:1.5px solid rgba(255,215,0,0.3);color:#FFD700;font-size:12.5px;outline:none;}
+.parr-lien button{padding:10px 12px;border-radius:9px;border:1px solid rgba(255,215,0,0.4);background:rgba(255,215,0,0.1);color:#FFD700;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;}
+.parr-copie{font-size:12px;color:#9ef0bd;min-height:16px;margin:5px 0 4px;}
+.parr-wa{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:6px;padding:13px;border:none;border-radius:11px;background:linear-gradient(135deg,#128C7E,#25D366);color:#fff;font-weight:800;font-size:14px;text-decoration:none;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.parr-partager{display:block;width:100%;margin-top:8px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,0.22);background:transparent;color:#d8d8ea;font-size:13px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.parr-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px;}
+.parr-stats div{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:9px 6px;text-align:center;}
+.parr-stats b{display:block;font-size:20px;color:#FFD700;}
+.parr-stats span{font-size:10.5px;color:#a8a8c4;line-height:1.3;}
+.parr-amis{max-height:170px;overflow-y:auto;border-top:1px solid rgba(255,255,255,0.08);margin-top:6px;}
+.parr-amis div{display:flex;justify-content:space-between;gap:8px;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:12.5px;}
+.parr-amis div span:last-child{color:#a8a8c4;text-align:right;}
+.parr-note{font-size:11px;color:#8a8aa6;line-height:1.5;margin-top:10px;}
+.parr-fermer{display:block;width:100%;margin-top:12px;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,0.18);background:transparent;color:#bbb;font-size:13px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.bs-toast{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:100001;width:calc(100% - 32px);max-width:440px;padding:13px 16px;border-radius:13px;background:#0f2a1c;border:1px solid rgba(37,211,102,0.55);color:#e5ffef;font-size:13.5px;line-height:1.5;box-shadow:0 12px 40px rgba(0,0,0,0.6);font-family:'DM Sans',sans-serif;cursor:pointer;}
+.bs-toast b{color:#FFD700;}
 .classe-carte select,.classe-carte input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;background:#15152e;border:1.5px solid rgba(108,99,255,0.35);color:#fff;font-size:14px;outline:none;margin-top:8px;}
 .classe-actions{display:flex;gap:8px;margin-top:10px;}
 .classe-actions button{flex:1;padding:10px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;}
@@ -695,6 +756,7 @@ return false;
 
     <!-- Étape 1 : identité -->
     <div id="reg-step1">
+      <div id="reg-parrain-info" style="display:none;margin-bottom:14px;padding:10px 13px;border-radius:10px;background:rgba(37,211,102,0.1);border:1px solid rgba(37,211,102,0.4);font-size:13px;color:#c9f5d9;line-height:1.5;"></div>
       <div style="font-size:13px;color:#9999b0;margin-bottom:16px;line-height:1.5;">Rejoignez Briton Science pour générer des cours adaptés au programme ivoirien.</div>
       <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Ton adresse e-mail</label>
       <input id="reg-email" type="email" inputmode="email" autocomplete="email" placeholder="exemple : kouame@gmail.com" style="width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
@@ -781,6 +843,12 @@ return false;
         <input id="reg-idPhoto" type="file" accept="image/*,application/pdf,.pdf" onchange="regPhotoSelected()" style="width:100%;padding:10px;border-radius:9px;background:#15152e;border:1.5px solid rgba(255,215,0,0.15);color:#ffffff;font-size:12px;outline:none;">
         <div id="reg-photo-preview" style="display:none;margin-top:10px;text-align:center;"></div>
         <div style="font-size:11px;color:#7ec8ff;margin-top:10px;line-height:1.5;background:rgba(90,170,255,0.1);border:1px solid rgba(90,170,255,0.25);border-radius:8px;padding:9px 12px;">📸 Ajoutez une photo nette ou un PDF de votre pièce. Vous aurez un accès immédiat. Votre pièce sera vérifiée par l'administration ; tout document non conforme entraînera la suspension du compte.</div>
+      </div>
+
+      <div id="reg-villeBlock" style="margin-top:14px;">
+        <label style="display:block;font-size:9px;letter-spacing:2px;color:#B8860B;text-transform:uppercase;margin-bottom:6px;">Votre ville <span style="color:#FFD700;letter-spacing:1px;">(obligatoire)</span></label>
+        <select id="reg-ville" onchange="const a=document.getElementById('reg-ville-autre');if(a){a.style.display=this.value==='__autre'?'block':'none';if(this.value==='__autre')a.focus();}this.style.borderColor='rgba(255,215,0,0.15)'" style="width:100%;padding:12px 14px;border-radius:9px;background:#15152e;border:1.5px solid rgba(255,215,0,0.15);color:#ffffff;font-size:14px;outline:none;"><option value="">— Choisir la ville —</option><optgroup label="Grandes villes"><option value="Abidjan">Abidjan (toutes les communes)</option><option value="Bouaké">Bouaké</option><option value="Daloa">Daloa</option><option value="Yamoussoukro">Yamoussoukro</option><option value="San-Pédro">San-Pédro</option><option value="Korhogo">Korhogo</option><option value="Man">Man</option><option value="Gagnoa">Gagnoa</option></optgroup><optgroup label="Autres villes"><option value="Abengourou">Abengourou</option><option value="Aboisso">Aboisso</option><option value="Adiaké">Adiaké</option><option value="Adzopé">Adzopé</option><option value="Agboville">Agboville</option><option value="Agnibilékrou">Agnibilékrou</option><option value="Akoupé">Akoupé</option><option value="Anyama">Anyama</option><option value="Arrah">Arrah</option><option value="Bangolo">Bangolo</option><option value="Béoumi">Béoumi</option><option value="Biankouma">Biankouma</option><option value="Bingerville">Bingerville</option><option value="Bocanda">Bocanda</option><option value="Bondoukou">Bondoukou</option><option value="Bongouanou">Bongouanou</option><option value="Bonoua">Bonoua</option><option value="Bouaflé">Bouaflé</option><option value="Bouna">Bouna</option><option value="Boundiali">Boundiali</option><option value="Dabou">Dabou</option><option value="Danané">Danané</option><option value="Daoukro">Daoukro</option><option value="Dimbokro">Dimbokro</option><option value="Divo">Divo</option><option value="Duékoué">Duékoué</option><option value="Ferkessédougou">Ferkessédougou</option><option value="Grand-Bassam">Grand-Bassam</option><option value="Grand-Lahou">Grand-Lahou</option><option value="Guiglo">Guiglo</option><option value="Issia">Issia</option><option value="Jacqueville">Jacqueville</option><option value="Katiola">Katiola</option><option value="Lakota">Lakota</option><option value="M&#39;Bahiakro">M'Bahiakro</option><option value="Mankono">Mankono</option><option value="Odienné">Odienné</option><option value="Oumé">Oumé</option><option value="Sassandra">Sassandra</option><option value="Séguéla">Séguéla</option><option value="Sinfra">Sinfra</option><option value="Soubré">Soubré</option><option value="Tabou">Tabou</option><option value="Tanda">Tanda</option><option value="Tiassalé">Tiassalé</option><option value="Tingréla">Tingréla</option><option value="Touba">Touba</option><option value="Toumodi">Toumodi</option><option value="Vavoua">Vavoua</option><option value="Zuénoula">Zuénoula</option></optgroup><option value="__autre">Autre ville (je l’écris)…</option></select>
+        <input id="reg-ville-autre" type="text" maxlength="60" autocomplete="address-level2" placeholder="Écrivez le nom de votre ville" style="display:none;width:100%;box-sizing:border-box;margin-top:8px;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,215,0,0.15);color:#f0f0f8;font-size:14px;outline:none;">
       </div>
 
       <div id="reg-sourceBlock" style="margin-top:14px;">
@@ -1241,7 +1309,7 @@ function signalerActivite(){
   }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') signalerActivite(); });
-function apresConnexion(){ setTimeout(signalerActivite,1500); if(typeof synchroniserSource==='function') setTimeout(synchroniserSource,800); showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
+function apresConnexion(){ setTimeout(signalerActivite,1500); if(typeof synchroniserSource==='function') setTimeout(synchroniserSource,800); VILLE_SYNC.fait=false; setTimeout(synchroniserVilleEtParrain,700); showPage('app'); if(typeof initApp==='function') initApp(); finVerifSession(); }
 window.addEventListener('scroll', majBarreAccueil, {passive:true});
 // Session déjà enregistrée sur cet appareil ? On cache l'accueil le temps de la vérifier (pas de clignotement)
 try{ if(Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))) document.body.classList.add('lp-verif'); }catch(e){}
@@ -3222,7 +3290,7 @@ const topBar = (window.CURRENT_ROLE==='admin')
 : `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
 <span style="font-size:11px;color:#8888aa;font-family:'Cinzel',serif;letter-spacing:1px;">${roleLabel()==='Professeur'?'🏫':isHigherStudent()?'🎓':'🎒'} ${roleLabel()}</span>
 ${estInvite()?`<button class="back-btn" style="margin:0;color:#FFD700;border-color:rgba(255,215,0,0.45);" onclick="openRegister()">🎁 Créer mon compte</button>`:`<button class="back-btn" style="margin:0;" onclick="doLogout()">⏻ Déconnexion</button>`}
-</div>${accessInfo}${buildCarteClasse()}${buildCarteSource()}`;
+</div>${accessInfo}${buildCarteVille()}${buildCarteClasse()}${buildCarteSource()}${buildCarteParrainage()}`;
 return `
 <div style="animation:fadeUp 0.4s ease both;">
 ${topBar}
@@ -3908,7 +3976,7 @@ function ficheBlocOffre(u){
 }
 function ficheListeFiltree(){
   const q=ficheSansAccent(FICHE.recherche).trim();
-  return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau,ficheSourceTexte(u)].join(' ')).includes(q)));
+  return FICHE.liste.filter(u=>ficheFiltre(u,FICHE.filtre) && (!q || ficheSansAccent([u.nom,u.email,u.whatsapp,u.classe,u.filiere,u.classe_vue,u.matieres,u.niveau,ficheSourceTexte(u),ficheVilleTexte(u)].join(' ')).includes(q)));
 }
 async function chargerInscrits(){
   if(window.CURRENT_ROLE!=='admin'||!supa||FICHE.enCours) return;
@@ -4045,7 +4113,7 @@ function carteInscrit(u){
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
 ${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHtml(String(u.classe_vue))}</div>`:''}
 ${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
-${ficheMemeNumeroLigne(u)}${ficheSourceLigne(u)}
+${ficheMemeNumeroLigne(u)}${ficheSourceLigne(u)}${ficheVilleParrainLigne(u)}
 ${u.meme_telephone?`<div class="fiche-ligne fiche-alerte">📱 Même téléphone que : ${escHtml(String(u.meme_telephone))}</div>`:''}
 <div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
 <div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
@@ -4114,6 +4182,249 @@ async function enregistrerClasse(){
   }
   CLASSE_FORM.occupe=false; render();
 }
+// ===== VILLE : demandée une fois aux inscrits d'avant la mise à jour (requête 22) — obligatoire pour générer =====
+const VILLE_SYNC={fait:false};
+const VILLE_FORM={choix:'',autre:'',msg:'',occupe:false};
+function carteVilleVisible(){
+  if(estInvite()||window.CURRENT_ROLE==='admin') return false;
+  const p=window.CURRENT_PROFILE;
+  if(!p||!('ville' in p)||p.ville) return false;   // colonne absente (requête 22 pas exécutée) ou ville déjà connue
+  return VILLE_SYNC.fait;                          // la ville donnée à l'inscription part juste après la connexion
+}
+function buildCarteVille(){
+  if(!carteVilleVisible()) return '';
+  const vous=window.CURRENT_PROFILE.role==='teacher', autre=VILLE_FORM.choix==='__autre';
+  return `<div class="classe-carte ville-carte" id="carte-ville">
+<div>📍 <b>${vous?'Dans quelle ville habitez-vous ?':'Dans quelle ville habites-tu ?'}</b></div>
+<div class="fiche-gris" style="margin-top:3px;">${vous?'Une seule fois, puis vous pourrez générer vos cours.':'Une seule fois, puis tu pourras générer tes cours.'}</div>
+<select id="ville-choix" onchange="VILLE_FORM.choix=this.value;const a=document.getElementById('ville-autre');if(a){a.style.display=this.value==='__autre'?'block':'none';if(this.value==='__autre')a.focus();}">${optionsVilles(VILLE_FORM.choix)}</select>
+<input id="ville-autre" type="text" maxlength="60" placeholder="${vous?'Écrivez le nom de votre ville':'Écris le nom de ta ville'}" value="${ficheAttr(VILLE_FORM.autre)}" oninput="VILLE_FORM.autre=this.value" style="display:${autre?'block':'none'};">
+${VILLE_FORM.msg?`<div class="classe-msg" style="color:#ff9b9b;">${escHtml(VILLE_FORM.msg)}</div>`:''}
+<div class="classe-actions"><button class="classe-ok" onclick="enregistrerVille()"${VILLE_FORM.occupe?' disabled':''}>${VILLE_FORM.occupe?'⏳ Enregistrement…':'✓ Enregistrer'}</button></div>
+</div>`;
+}
+async function enregistrerVille(){
+  const p=window.CURRENT_PROFILE; if(!p||VILLE_FORM.occupe) return;
+  const vous=p.role==='teacher';
+  const v=villeChoisie('ville-choix','ville-autre');
+  if(!v){
+    VILLE_FORM.msg=VILLE_FORM.choix==='__autre'
+      ? (vous?'Écrivez le nom de votre ville (lettres, espaces, tirets).':'Écris le nom de ta ville (lettres, espaces, tirets).')
+      : (vous?'Choisissez votre ville dans la liste.':'Choisis ta ville dans la liste.');
+    render(); return;
+  }
+  VILLE_FORM.occupe=true; VILLE_FORM.msg=''; render();
+  try{
+    const {error}=await supa.rpc('enregistrer_ville',{p_ville:v});
+    if(error) throw error;
+    p.ville=v;
+  }catch(e){
+    VILLE_FORM.msg=paieRpcAbsente(e)?'Service en cours de mise à jour, réessaie plus tard.'
+      :/VILLE_INVALIDE/.test(String(e&&e.message))?'Écris seulement le nom de ta ville (lettres, espaces, tirets).'
+      :'Impossible d\'enregistrer pour le moment. Réessaie.';
+  }
+  VILLE_FORM.occupe=false; render();
+}
+// Avant une génération : la ville doit être connue (une seule fois)
+function villeRequise(){
+  if(!carteVilleVisible()) return false;
+  VILLE_FORM.msg=window.CURRENT_PROFILE.role==='teacher'?'Indiquez d\'abord votre ville (une seule fois), puis relancez.':'Indique d\'abord ta ville (une seule fois), puis relance ta génération.';
+  render();
+  setTimeout(()=>{ const c=document.getElementById('carte-ville'); if(c){ try{ c.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} } },60);
+  return true;
+}
+// Juste après la connexion : ville donnée à l'inscription, lien de parrainage, récompenses du parrain
+async function synchroniserVilleEtParrain(){
+  try{
+    const p=window.CURRENT_PROFILE;
+    if(!p||!supa||window.CURRENT_ROLE==='admin'||estInvite()) return;
+    let meta={};
+    try{ const {data}=await supa.auth.getSession(); meta=(data&&data.session&&data.session.user&&data.session.user.user_metadata)||{}; }catch(e){}
+    if(('ville' in p) && !p.ville && meta.ville){
+      try{ const {error}=await supa.rpc('enregistrer_ville',{p_ville:String(meta.ville)}); if(!error) p.ville=String(meta.ville).replace(/\s+/g,' ').trim(); }catch(e){}
+    }
+    VILLE_SYNC.fait=true;
+    if(typeof render==='function' && !S.loading) render();
+    if('bonus_generations' in p){
+      await synchroniserParrain(meta);
+      await verifierRecompensesParrainage();
+    }
+  }catch(e){ console.warn('ville / parrainage', e); }
+  finally{ VILLE_SYNC.fait=true; if(typeof render==='function' && !S.loading) render(); }
+}
+// ===== PARRAINAGE (requête 22) =====
+const PARR={info:null,charge:false,enCours:false,erreur:''};
+function parrainageActif(){ const p=window.CURRENT_PROFILE; return !!(p && ('bonus_generations' in p)) && !estInvite() && window.CURRENT_ROLE!=='admin'; }
+function bonusOffert(){ const p=window.CURRENT_PROFILE; return (p && window.CURRENT_ROLE!=='admin') ? Math.max(0,Math.floor(Number(p.bonus_generations)||0)) : 0; }
+function toastBS(html, ms){
+  let t=document.getElementById('bs-toast');
+  if(!t){ t=document.createElement('div'); t.id='bs-toast'; t.className='bs-toast'; document.body.appendChild(t); t.addEventListener('click',()=>{ t.style.display='none'; }); }
+  t.innerHTML=html; t.style.display='block';
+  clearTimeout(t._h); t._h=setTimeout(()=>{ t.style.display='none'; }, ms||7000);
+}
+// Le nouvel inscrit arrivé par un lien : enregistré une seule fois (le code vient du lien ou du compte)
+async function synchroniserParrain(meta){
+  const p=window.CURRENT_PROFILE; if(!p||!p.id) return;
+  const cle='bs_parrain_envoye_'+p.id;
+  try{ if(localStorage.getItem(cle)) return; }catch(e){}
+  const code=String(CODE_PARRAIN||(meta&&meta.parrain)||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(code)) return;
+  try{
+    const {data,error}=await supa.rpc('enregistrer_parrain',{p_code:code});
+    if(error) return;   // réseau ou service absent : nouvel essai à la prochaine connexion
+    const r=(typeof data==='string')?JSON.parse(data):(data||{});
+    try{ localStorage.setItem(cle,'1'); localStorage.removeItem('bs_parrain'); }catch(e){}
+    if(r.ok) toastBS('🤝 Tu es inscrit(e) avec le lien de <b>'+escHtml(String(r.parrain||'ton ami'))+'</b> : génère ton premier cours, ton ami gagnera 2 générations offertes 🎁', 9000);
+  }catch(e){}
+}
+async function chargerParrainage(marquerVu){
+  if(!supa||PARR.enCours) return PARR.info;
+  PARR.enCours=true;
+  try{
+    const {data,error}=await supa.rpc('mon_parrainage',{p_marquer_vu:!!marquerVu});
+    if(error) throw error;
+    PARR.info=(typeof data==='string')?JSON.parse(data):(data||null); PARR.erreur='';
+    const p=window.CURRENT_PROFILE;
+    if(p && PARR.info && typeof PARR.info.bonus==='number') p.bonus_generations=PARR.info.bonus;
+  }catch(e){ PARR.erreur=paieRpcAbsente(e)?'absent':String((e&&e.message)||e).slice(0,140); }
+  PARR.enCours=false; PARR.charge=true;
+  return PARR.info;
+}
+function nomsAmis(l){ const n=l.map(x=>'<b>'+escHtml(String(x.nom||'Un ami'))+'</b>'); return n.length>1 ? n.slice(0,-1).join(', ')+' et '+n[n.length-1] : n[0]; }
+// Nouvelles pour le parrain : « Kouame Y. a généré son premier cours avec ton lien : +2 générations offertes »
+async function verifierRecompensesParrainage(){
+  const i=await chargerParrainage(true);
+  if(!i||!Array.isArray(i.nouveaux)||!i.nouveaux.length) return;
+  const vous=window.CURRENT_ROLE==='teacher';
+  const ok=i.nouveaux.filter(x=>x.statut==='recompense'), non=i.nouveaux.filter(x=>x.statut!=='recompense');
+  let m='';
+  if(ok.length) m+='🎉 '+nomsAmis(ok)+(ok.length>1?' ont':' a')+' généré '+(ok.length>1?'leur':'son')+' premier cours avec '+(vous?'votre':'ton')+' lien : <b>+'+(2*ok.length)+' générations offertes</b> !';
+  if(non.length) m+=(m?'<br>':'')+'ℹ️ '+nomsAmis(non)+' : '+(non.some(x=>x.statut==='plafond')?'plafond de 10 amis récompensés ce mois-ci atteint.':'même téléphone ou même numéro que '+(vous?'vous':'toi')+', pas de récompense.');
+  toastBS(m, 10000);
+  if(typeof render==='function' && !S.loading) render();   // « Tu as N générations offertes »
+}
+function buildCarteParrainage(){
+  if(!parrainageActif()) return '';
+  if(typeof inscritAGuider==='function' && inscritAGuider()) return '';   // nouvel inscrit : d'abord son premier cours
+  const vous=window.CURRENT_ROLE==='teacher', b=bonusOffert();
+  return `<div class="parr-carte"><div class="parr-txt">🎁 <b>${vous?'Invitez vos collègues':'Invite tes amis'}</b> : +2 générations offertes pour chaque ${vous?'collègue':'ami'} qui s'inscrit avec ${vous?'votre':'ton'} lien.${b?`<br><span class="parr-bonus">✨ ${vous?'Vous avez':'Tu as'} <b>${b}</b> génération${b>1?'s':''} offerte${b>1?'s':''}.</span>`:''}</div><button class="parr-btn" onclick="ouvrirParrainage()">Inviter</button></div>`;
+}
+function lienParrainage(c){ return 'https://briton-science.com/?parrain='+encodeURIComponent(String(c||'')); }
+function texteInvitation(){
+  return window.CURRENT_ROLE==='teacher'
+    ? 'Bonjour ! J\'utilise Briton Science pour préparer cours, exercices et corrigés du programme ivoirien en quelques secondes 📚\n🎁 3 jours gratuits en vous inscrivant avec mon lien :'
+    : 'Salut ! 👋 J\'utilise Briton Science pour réviser : cours complets, exercices et corrigés du programme ivoirien, prêts en quelques secondes 📚\n🎁 3 jours gratuits en t\'inscrivant avec mon lien :';
+}
+async function ouvrirParrainage(){
+  if(!parrainageActif()) return;
+  let o=document.getElementById('parrainage-overlay');
+  if(!o){
+    o=document.createElement('div'); o.id='parrainage-overlay'; o.className='parr-overlay';
+    o.addEventListener('click',e=>{ if(e.target===o) fermerParrainage(); });
+    document.body.appendChild(o);
+  }
+  const vous=window.CURRENT_ROLE==='teacher';
+  o.innerHTML='<div class="parr-boite"><div class="parr-titre">🎁 '+(vous?'Invitez vos collègues':'Invite tes amis')+'</div><div class="fiche-gris" style="text-align:center;padding:22px 0;">⏳ Préparation de '+(vous?'votre':'ton')+' lien…</div></div>';
+  o.style.display='flex';
+  await chargerParrainage(false);
+  dessinerParrainage();
+  if(typeof render==='function' && !S.loading) render();   // le nombre de générations offertes a pu changer
+}
+function fermerParrainage(){ const o=document.getElementById('parrainage-overlay'); if(o) o.style.display='none'; }
+function dessinerParrainage(){
+  const o=document.getElementById('parrainage-overlay'); if(!o||o.style.display==='none') return;
+  const i=PARR.info, vous=window.CURRENT_ROLE==='teacher';
+  if(!i||!i.code){
+    o.innerHTML='<div class="parr-boite"><div class="parr-titre">🎁 Parrainage</div><div class="paie-erreur" style="margin:12px 0;">⚠️ '+(PARR.erreur==='absent'?'Le parrainage arrive très bientôt.':'Lien indisponible pour le moment. Vérifie ta connexion, puis réessaie.')+'</div>'
+      +(PARR.erreur==='absent'?'':'<button class="parr-wa" onclick="ouvrirParrainage()">🔄 Réessayer</button>')+'<button class="parr-fermer" onclick="fermerParrainage()">Fermer</button></div>';
+    return;
+  }
+  const lien=lienParrainage(i.code), msg=texteInvitation()+'\n'+lien;
+  const amis=Array.isArray(i.amis)?i.amis:[];
+  const ST={recompense:'✅ +2 générations', en_attente:'⏳ pas encore de 1er cours', refuse:'🚫 non compté', plafond:'⛔ plafond du mois'};
+  const n=v=>Number(v)||0, pl=v=>n(v)>1?'s':'';
+  const ami=vous?'collègue':'ami', lesAmis=vous?'collègues':'amis', ton=vous?'votre':'ton';
+  o.innerHTML=`<div class="parr-boite">
+<div class="parr-titre">🎁 ${vous?'Invitez vos collègues':'Invite tes amis'}</div>
+<div class="parr-regle">Pour chaque ${ami} qui s'inscrit avec ${ton} lien <b>et génère son premier cours</b>, ${vous?'vous gagnez':'tu gagnes'} <b>2 générations offertes</b>. Elles s'ajoutent à ${vous?'votre':'ta'} limite de 24&nbsp;h et restent même après l'essai gratuit.</div>
+<div class="parr-lien"><input id="parr-lien" readonly value="${ficheAttr(lien)}" onclick="this.select()"><button onclick="copierLienParrainage()">📋 Copier</button></div>
+<div id="parr-copie" class="parr-copie"></div>
+<a class="parr-wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Envoyer sur WhatsApp</a>
+${navigator.share?`<button class="parr-partager" onclick="partagerLienParrainage()">📤 Partager ailleurs (TikTok, Facebook…)</button>`:''}
+<div class="parr-stats"><div><b>${n(i.inscrits)}</b><span>inscrit${pl(i.inscrits)} avec ${ton} lien</span></div><div><b>${n(i.recompenses)}</b><span>récompensé${pl(i.recompenses)}</span></div><div><b>${n(i.bonus)}</b><span>génération${pl(i.bonus)} offerte${pl(i.bonus)} restante${pl(i.bonus)}</span></div></div>
+${amis.length?`<div class="parr-amis">${amis.slice(0,15).map(a=>`<div><span>${escHtml(String(a.nom||'Un ami'))}</span><span>${ST[a.statut]||''}</span></div>`).join('')}</div>`:''}
+<div class="parr-note">Jusqu'à ${n(i.plafond_mois)||10} ${lesAmis} récompensés par mois (ce mois-ci : ${n(i.recompenses_mois)}). Un ${ami} qui utilise le même téléphone ou le même numéro WhatsApp que ${vous?'vous':'toi'} ne compte pas.</div>
+<button class="parr-fermer" onclick="fermerParrainage()">Fermer</button>
+</div>`;
+}
+async function copierLienParrainage(){
+  const el=document.getElementById('parr-lien'); if(!el) return;
+  let ok=false;
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(el.value); ok=true; } }catch(e){}
+  if(!ok){ try{ el.select(); ok=document.execCommand('copy'); }catch(e){} }
+  const m=document.getElementById('parr-copie'); if(m) m.textContent=ok?'✅ Lien copié : colle-le dans un message.':'Appuie longtemps sur le lien, puis « Copier ».';
+}
+async function partagerLienParrainage(){
+  const i=PARR.info; if(!i||!i.code||!navigator.share) return;
+  try{ await navigator.share({title:'Briton Science', text:texteInvitation(), url:lienParrainage(i.code)}); }
+  catch(e){ if(!e||e.name!=='AbortError') console.warn('partage parrainage', e); }
+}
+// Après une génération : le nombre de générations offertes a pu baisser
+async function rafraichirBonus(){
+  const p=window.CURRENT_PROFILE; if(!p||!supa||!('bonus_generations' in p)) return;
+  try{
+    const {data,error}=await supa.rpc('etat_quota'); if(error) return;
+    const q=(typeof data==='string')?JSON.parse(data):(data||{});
+    if(typeof q.bonus==='number' && q.bonus!==bonusOffert()){ p.bonus_generations=q.bonus; if(!S.loading && typeof render==='function') render(); }
+  }catch(e){}
+}
+// ===== VILLES ET PARRAINAGE (administrateur, requête 22) =====
+const VP={charge:false,enCours:false,absent:false,erreur:'',parInscrit:{},villes:[],parrainage:{}};
+async function chargerVillesParrainages(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||VP.enCours) return;
+  VP.enCours=true; VP.erreur='';
+  try{
+    const {data,error}=await supa.rpc('admin_villes_parrainages');
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):(data||{});
+    VP.parInscrit=d.par_inscrit||{}; VP.villes=Array.isArray(d.villes)?d.villes:[]; VP.parrainage=d.parrainage||{}; VP.absent=false;
+  }catch(e){
+    if(paieRpcAbsente(e)) VP.absent=true;
+    else VP.erreur=/ACCES_REFUSE/.test(String(e&&e.message))?'Réservé à l\'administrateur.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+  }
+  VP.enCours=false; VP.charge=true;
+  if(S.tab===3) render();
+}
+function ficheVilleTexte(u){ const x=VP.parInscrit[String(u.id||'')]; return x?[x.ville||'',x.parrain||''].join(' '):''; }
+function ficheVilleParrainLigne(u){
+  if(window.CURRENT_ROLE!=='admin') return '';
+  if(!VP.charge&&!VP.enCours) setTimeout(chargerVillesParrainages,0);
+  const x=VP.parInscrit[String(u.id||'')]; if(!x) return '';
+  const n=v=>Number(v)||0, morceaux=[];
+  morceaux.push(x.ville?'📍 <b>'+escHtml(String(x.ville))+'</b>':'<span class="fiche-gris">📍 ville pas encore indiquée</span>');
+  if(x.parrain){
+    const st={recompense:' (+2 donnés au parrain)', en_attente:' (pas encore de 1er cours)', refuse:' (🚫 '+(x.motif==='meme_numero'?'même numéro':'même téléphone')+' : rien donné)', plafond:' (plafond du mois : rien donné)'}[x.statut]||'';
+    morceaux.push('🤝 Invité par <b>'+escHtml(String(x.parrain))+'</b>'+st);
+  }
+  if(n(x.amis)) morceaux.push('🎁 A invité <b>'+n(x.amis)+'</b> ami'+(n(x.amis)>1?'s':'')+' ('+n(x.amis_recompenses)+' récompensé'+(n(x.amis_recompenses)>1?'s':'')+')');
+  if(n(x.bonus)) morceaux.push('✨ '+n(x.bonus)+' génération'+(n(x.bonus)>1?'s':'')+' offerte'+(n(x.bonus)>1?'s':''));
+  return `<div class="fiche-ligne">${morceaux.join(' · ')}</div>`;
+}
+function buildVillesBloc(){
+  if(window.CURRENT_ROLE!=='admin') return '';
+  if(!VP.charge&&!VP.enCours) setTimeout(chargerVillesParrainages,0);
+  const h=`<div class="fiche-bloc" id="villes-inscrits"><div class="fiche-titre">📍 Villes des inscrits · 🤝 Parrainage</div>`;
+  if(VP.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour voir la ville des inscrits et le parrainage, exécutez « requete-22-ville-parrainage.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
+  if(!VP.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
+  if(VP.erreur) return h+`<div class="paie-erreur">⚠️ ${escHtml(VP.erreur)}</div></div>`;
+  const n=v=>Number(v)||0, pa=VP.parrainage||{};
+  const connues=VP.villes.filter(v=>v.ville), sans=VP.villes.find(v=>!v.ville);
+  const total=VP.villes.reduce((a,v)=>a+n(v.inscrits),0);
+  const lignes=connues.slice(0,25).map(v=>`<tr><td class="src-nom">📍 ${escHtml(String(v.ville))}</td><td><b>${n(v.inscrits)}</b></td><td>${total?Math.round(100*n(v.inscrits)/total)+' %':'—'}</td><td>${n(v.sept_jours)}</td></tr>`).join('');
+  return h+`<div class="src-table-wrap"><table class="src-table"><thead><tr><th>Ville</th><th>Inscrits</th><th>Part</th><th>7 jours</th></tr></thead><tbody>${lignes||'<tr><td colspan="4" class="fiche-gris">Aucune ville indiquée pour l’instant.</td></tr>'}</tbody></table></div>
+<div class="fiche-gris src-note">${connues.length>25?'Les 25 villes les plus représentées. ':''}${sans&&n(sans.inscrits)?`❓ <b>${n(sans.inscrits)}</b> inscrit${n(sans.inscrits)>1?'s':''} sans ville (ils la donneront à leur prochaine connexion).`:''}</div>
+<div class="fiche-ligne" style="margin-top:8px;">🤝 <b>${n(pa.liens)}</b> inscrit${n(pa.liens)>1?'s':''} par un lien de parrainage · ✅ <b>${n(pa.recompenses)}</b> récompensé${n(pa.recompenses)>1?'s':''} (+${2*n(pa.recompenses)} générations offertes) · ⏳ ${n(pa.en_attente)} sans 1er cours · 🚫 ${n(pa.refuses)} non compté${n(pa.refuses)>1?'s':''} · ✨ ${n(pa.bonus_restant)} générations offertes pas encore utilisées</div></div>`;
+}
 // ===== « COMMENT AS-TU CONNU BRITON SCIENCE ? » (requête 16) =====
 function memoriserSourceEnAttente(email, s){ try{ localStorage.setItem('bs_source_attente', JSON.stringify({e:String(email||'').toLowerCase(), s:s, a:SOURCE_AUTO||null})); }catch(e){} }
 function sourceEnAttente(p){
@@ -4138,7 +4449,7 @@ function carteSourceVisible(){
   if(estInvite()||window.CURRENT_ROLE==='admin') return false;
   const p=window.CURRENT_PROFILE;
   if(!p||!('source' in p)||p.source) return false;   // colonne absente (requête 16 pas exécutée) ou déjà répondu
-  if(carteClasseVisible()) return false;                 // une seule question à la fois
+  if(carteClasseVisible()||carteVilleVisible()) return false;   // une seule question à la fois
   if(sourceEnAttente(p)) return false;                   // réponse donnée à l'inscription, en cours d'envoi
   try{ if(sessionStorage.getItem('bs_source_plus_tard')==='1') return false; }catch(e){}
   return true;
@@ -4328,10 +4639,11 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="ACT.charge=false;SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="ACT.charge=false;VP.charge=false;SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
   h+=buildSourcesBloc();
+  h+=buildVillesBloc();
   h+=buildFichesInscrits();
   if(S.statsError) return h+`<div class="tip-box" style="background:rgba(255,107,107,0.08);border:1px solid rgba(255,107,107,0.3);color:#ff9b9b;">⚠️ ${escHtml(S.statsError)}</div></div>`;
   if(!S.stats) return h+`<div style="text-align:center;padding:40px;color:#FFD700;"><span class="loading-dots"><span></span><span></span><span></span></span><div style="font-size:12px;color:#888;margin-top:10px;">Chargement des statistiques…</div></div></div>`;
@@ -4420,10 +4732,11 @@ async function doGenerate(mode){
 async function doGenerateInterne(mode){
 if(S.loading)return;
 if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
-// Vérifier l'accès (sauf admin) : bloquer si la fenêtre gratuite / l'abonnement est expiré
+if(villeRequise()) return;
+// Vérifier l'accès (sauf admin) : bloquer si la fenêtre gratuite / l'abonnement est expiré (sauf générations offertes)
 if(window.CURRENT_ROLE!=='admin' && window.CURRENT_PROFILE){
   const acc = accessActive(window.CURRENT_PROFILE);
-  if(!acc || !acc.active){ showAccessExpired(); return; }
+  if((!acc || !acc.active) && !bonusOffert()){ showAccessExpired(); return; }
 }
 if(!(await usageAllowed())) return;
 S.topic=document.getElementById('topic-input')?.value||S.topic;
@@ -4524,10 +4837,11 @@ async function doCorrect(){
 async function doCorrectInterne(){
 if(S.loading)return;
 if(estInvite() && essaiInviteFait()){ proposerInscription(); return; }
-// Vérifier l'accès et la limite du jour (sauf admin)
+if(villeRequise()) return;
+// Vérifier l'accès et la limite du jour (sauf admin ; générations offertes acceptées après l'essai)
 if(window.CURRENT_ROLE!=='admin' && window.CURRENT_PROFILE){
   const acc = accessActive(window.CURRENT_PROFILE);
-  if(!acc || !acc.active){ showAccessExpired(); return; }
+  if((!acc || !acc.active) && !bonusOffert()){ showAccessExpired(); return; }
 }
 if(!(await usageAllowed())) return;
 const exVal=document.getElementById('ex-input')?.value||'';
@@ -4924,7 +5238,7 @@ function buildAccessBanner(){
         planName=planNames[p.plan]||'Pro';
       }
       const reste = days>0 ? days+' jour'+(days>1?'s':'')+' '+hours+'h' : hours+'h';
-      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+' · '+libQuota(planStatus(p).limit)+'</span></div>';
+      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+' · '+libQuota(planStatus(p).limit)+(bonusOffert()?' · ✨ +'+bonusOffert()+' offerte'+(bonusOffert()>1?'s':''):'')+'</span></div>';
     }
   }
   // Essai gratuit (en jours)
@@ -4938,10 +5252,17 @@ function buildAccessBanner(){
       const reste = d>0 ? d+' j '+h+' h' : (h>0 ? h+'h'+(m<10?'0':'')+m : m+' min');
       const btnLabel = window.CURRENT_ROLE==='teacher' ? 'M\'abonner' : 'Passer Pro';
       return out+'<div style="background:linear-gradient(135deg,rgba(255,215,0,0.13),rgba(255,215,0,0.04));border:1px solid rgba(255,215,0,0.3);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#FFD700;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
-        +'<span>🎁 Essai gratuit — <b>'+reste+'</b> restant(s) · '+libQuota(TRIAL_DAILY_LIMIT)+'</span>'
+        +'<span>🎁 Essai gratuit — <b>'+reste+'</b> restant(s) · '+libQuota(TRIAL_DAILY_LIMIT)+(bonusOffert()?' · ✨ +'+bonusOffert()+' offerte'+(bonusOffert()>1?'s':''):'')+'</span>'
         +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:7px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;">'+btnLabel+'</button>'
         +'</div>';
     }
+  }
+  // Essai ou formule terminé, mais des générations offertes (parrainage)
+  if(bonusOffert()){
+    const b=bonusOffert();
+    return out+'<div style="background:linear-gradient(135deg,rgba(37,211,102,0.13),rgba(37,211,102,0.04));border:1px solid rgba(37,211,102,0.4);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#bff5d2;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
+      +'<span>✨ <b>'+b+'</b> génération'+(b>1?'s':'')+' offerte'+(b>1?'s':'')+' (parrainage) · essai terminé</span>'
+      +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:7px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;">'+(window.CURRENT_ROLE==='teacher'?'M’abonner':'Passer Pro')+'</button></div>';
   }
   return out;
 }
@@ -5165,6 +5486,7 @@ async function doLogin(){
         teacher_level: meta.teacher_level||null,
         whatsapp: meta.whatsapp||null,
         classe: meta.classe||null, filiere: meta.filiere||null,
+        ville: meta.ville||null,
         temp_access_expires_at: (prof && prof.temp_access_expires_at) ? prof.temp_access_expires_at : null,
         updated_at: new Date().toISOString()
       };
@@ -5263,6 +5585,18 @@ function openRegister(){
   const r=document.getElementById('register-overlay'); r.style.display='flex'; r.style.opacity='1';
   populateBirthSelectors();
   regGo(1);
+  afficherInvitationParrain();
+}
+// Arrivé avec le lien d'un ami : « Aboubacar K. t'invite » (seuls le prénom et l'initiale sont montrés)
+async function afficherInvitationParrain(){
+  const b=document.getElementById('reg-parrain-info'); if(!b||!CODE_PARRAIN) return;
+  b.style.display='block'; b.innerHTML='🎁 <b>Un ami t’invite</b> sur Briton Science : 3 jours gratuits pour essayer.';
+  try{
+    if(!supa) return;
+    const {data,error}=await supa.rpc('parrain_du_code',{p_code:CODE_PARRAIN});
+    const d=(typeof data==='string')?JSON.parse(data):data;
+    if(!error && d && d.nom) b.innerHTML='🎁 <b>'+escHtml(String(d.nom))+'</b> t’invite sur Briton Science : 3 jours gratuits pour essayer.';
+  }catch(e){}
 }
 function backToLogin(){
   const ro=document.getElementById('register-overlay'); if(ro) ro.style.display='none';
@@ -5272,7 +5606,7 @@ function regGo(step){
   [1,2,3].forEach(i=>{
     const el=document.getElementById('reg-step'+i); if(el) el.style.display = (i===step)?'block':'none';
   });
-  if(step===3){ const rs=document.getElementById('reg-source'); if(rs && !rs.value && SOURCE_AUTO) rs.value=SOURCE_AUTO; }
+  if(step===3){ const rs=document.getElementById('reg-source'); if(rs && !rs.value && (CODE_PARRAIN||SOURCE_AUTO)) rs.value=CODE_PARRAIN?'ami':SOURCE_AUTO; }
   document.querySelectorAll('.reg-dot').forEach(d=>{
     const s=+d.getAttribute('data-s');
     d.style.background = s<=step ? '#FFD700' : 'rgba(255,255,255,0.15)';
@@ -5424,9 +5758,9 @@ function normaliserWhatsApp(v){
 // Enregistre le profil ; si une colonne récente n'existe pas encore dans Supabase, on réessaie sans elle
 async function upsertProfilSur(data){
   let res=await supa.from('profiles').upsert(data,{onConflict:'id'});
-  for(let i=0;i<4 && res.error;i++){
+  for(let i=0;i<5 && res.error;i++){
     const m=String(res.error.message||'');
-    const col=['whatsapp','teacher_level','classe','filiere'].find(c=>m.includes(c) && c in data);
+    const col=['whatsapp','teacher_level','classe','filiere','ville'].find(c=>m.includes(c) && c in data);
     if(!col) break;
     delete data[col];
     res=await supa.from('profiles').upsert(data,{onConflict:'id'});
@@ -5541,6 +5875,14 @@ async function doRegister(){
     }
     role = (regRole==='higher'||niveau==='superieur') ? 'university' : 'student';
   }
+  const ville=villeChoisie('reg-ville','reg-ville-autre');
+  if(!ville){
+    const autre=document.getElementById('reg-ville')?.value==='__autre';
+    showErr(autre?'Écrivez le nom de votre ville.':'Choisissez votre ville dans la liste (ou « Autre ville » pour l’écrire).');
+    const rv=document.getElementById(autre?'reg-ville-autre':'reg-ville');
+    if(rv){ rv.style.borderColor='#ff6b6b'; rv.addEventListener(autre?'input':'change',()=>{ rv.style.borderColor='rgba(255,215,0,0.15)'; },{once:true}); try{ rv.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
+    return;
+  }
   const source=String(document.getElementById('reg-source')?.value||'');
   if(!['tiktok','facebook','whatsapp','ami','ecole','autre'].includes(source)){
     showErr('Dites-nous comment vous avez connu Briton Science (une seule réponse suffit).');
@@ -5560,7 +5902,8 @@ async function doRegister(){
       teacher_level: role==='teacher' ? regTeachLevel : null,
       whatsapp: whatsapp||null,
       classe: classeExacte, filiere: filiere,
-      source: source, source_auto: SOURCE_AUTO||null
+      source: source, source_auto: SOURCE_AUTO||null,
+      ville: ville, parrain: CODE_PARRAIN||null
     };
     // 1) Créer le compte Auth avec les métadonnées
     memoriserSourceEnAttente(email, source);
@@ -5610,6 +5953,7 @@ async function doRegister(){
       teacher_level: role==='teacher' ? regTeachLevel : null,
       whatsapp: whatsapp||null,
       classe: classeExacte, filiere: filiere,
+      ville: ville,
       temp_access_expires_at: tempExpiry,
       updated_at:new Date().toISOString()
     };
@@ -5743,6 +6087,13 @@ function showAccessExpired(isTest){
     +plansHtml
     +'</div>'
     +'<button onclick="startWavePayment()" style="width:100%;padding:14px;border:none;border-radius:10px;margin-top:18px;background:linear-gradient(135deg,#1DC3A6,#19E89C);color:#04231c;font-family:Cinzel,serif;font-weight:700;font-size:13px;letter-spacing:1px;cursor:pointer;">'+payBtnLabel+'</button>'
+    +((!isTest && parrainageActif() && bonusOffert() && !(window.CURRENT_PROFILE && accessActive(window.CURRENT_PROFILE).active))
+      ? '<div style="margin-top:16px;font-size:13px;color:#bff5d2;line-height:1.5;">✨ '+(window.CURRENT_ROLE==='teacher'?'Vous avez':'Tu as')+' encore <b>'+bonusOffert()+'</b> génération'+(bonusOffert()>1?'s':'')+' offerte'+(bonusOffert()>1?'s':'')+' (parrainage).</div>'
+        +'<button onclick="document.getElementById(\'access-expired-overlay\').style.display=\'none\'" style="width:100%;padding:12px;border:none;border-radius:10px;margin-top:8px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:700;font-size:13px;cursor:pointer;font-family:DM Sans,sans-serif;">Utiliser mes générations offertes</button>'
+      : '')
+    +((!isTest && parrainageActif())
+      ? '<button onclick="ouvrirParrainage()" style="width:100%;padding:12px;border:1px solid rgba(37,211,102,0.5);border-radius:10px;margin-top:10px;background:rgba(37,211,102,0.12);color:#bff5d2;font-weight:700;font-size:13px;cursor:pointer;font-family:DM Sans,sans-serif;">🎁 '+(window.CURRENT_ROLE==='teacher'?'Invitez un collègue':'Invite un ami')+' : +2 générations offertes</button>'
+      : '')
     +closeBtn
     +'<div style="font-size:10px;color:#666;margin-top:16px;">Paiement sécurisé · Activation immédiate après confirmation</div>'
     +'</div>';
