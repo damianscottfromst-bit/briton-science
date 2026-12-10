@@ -5264,6 +5264,13 @@ function buildAccessBanner(){
       +'<span>✨ <b>'+b+'</b> génération'+(b>1?'s':'')+' offerte'+(b>1?'s':'')+' (parrainage) · essai terminé</span>'
       +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:7px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;">'+(window.CURRENT_ROLE==='teacher'?'M’abonner':'Passer Pro')+'</button></div>';
   }
+  // Accès terminé : les cours déjà générés restent lisibles dans « Mes cours »
+  if(window.CURRENT_ROLE!=='admin' && !accessActive(p).active){
+    const prof=window.CURRENT_ROLE==='teacher';
+    return out+'<div id="bandeau-fin-acces" style="background:linear-gradient(135deg,rgba(255,107,107,0.12),rgba(255,107,107,0.03));border:1px solid rgba(255,107,107,0.4);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#ffd6d6;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
+      +'<span>⏳ '+escHtml(titreFinAcces())+' · '+(prof?'vos':'tes')+' cours déjà générés restent dans <b style="color:#fff;">📚 Mes cours</b></span>'
+      +'<button onclick="showAccessExpired()" style="background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;border:none;border-radius:7px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;">'+(prof?'M’abonner':'Passer Pro')+'</button></div>';
+  }
   return out;
 }
 
@@ -6043,6 +6050,21 @@ function adminTestPayment(){
   // Afficher l'écran "accès expiré" exactement comme le verra un élève après ses 2h
   showAccessExpired(true);
 }
+// Titre de l'écran de fin d'accès : essai gratuit ou formule payée
+function titreFinAcces(){
+  const p=window.CURRENT_PROFILE||{};
+  if(p.plan && p.plan!=='free' && p.plan_expires_at){
+    if(window.CURRENT_ROLE==='teacher') return 'Votre abonnement est terminé';
+    return 'Votre '+({day:'Pass Jour',week:'Pass Semaine',month:'abonnement Pro Mensuel'}[p.plan]||'abonnement')+' est terminé';
+  }
+  return 'Votre essai gratuit est terminé';
+}
+// Accès terminé : on peut toujours relire ses cours (et les télécharger en PDF). Générer redemande une formule.
+function voirMesCoursSansAcces(){
+  const o=document.getElementById('access-expired-overlay'); if(o) o.style.display='none';
+  S.tab=4; ouvrirMesCours(); render();
+  setTimeout(allerAuxOnglets,80);
+}
 function showAccessExpired(isTest){
   // Affiche un écran proposant les formules Pro Wave quand l'accès gratuit (2h) ou Pro est expiré
   window.WAVE_TEST_MODE = !!isTest;
@@ -6081,7 +6103,7 @@ function showAccessExpired(isTest){
   ov.innerHTML='<div style="width:100%;max-width:430px;margin:auto;background:rgba(255,255,255,0.03);border:1px solid rgba(255,215,0,0.25);border-radius:18px;padding:34px 28px;box-shadow:0 20px 60px rgba(0,0,0,0.6);text-align:center;">'
     +testBadge
     +'<div style="font-size:42px;margin-bottom:10px;">⏳</div>'
-    +'<div style="font-family:Cinzel,serif;font-size:19px;font-weight:700;color:#FFD700;margin-bottom:8px;">'+(isTest?'Aperçu : essai gratuit terminé':((window.CURRENT_PROFILE&&accessActive(window.CURRENT_PROFILE).active)?'Choisissez votre formule':'Votre essai gratuit est terminé'))+'</div>'
+    +'<div style="font-family:Cinzel,serif;font-size:19px;font-weight:700;color:#FFD700;margin-bottom:8px;">'+(isTest?'Aperçu : essai gratuit terminé':((window.CURRENT_PROFILE&&accessActive(window.CURRENT_PROFILE).active)?'Choisissez votre formule':titreFinAcces()))+'</div>'
     +'<div style="font-size:13px;color:#bbb;line-height:1.6;margin-bottom:20px;">'+introText+'</div>'
     +'<div style="background:rgba(255,215,0,0.05);border:1px solid rgba(255,215,0,0.2);border-radius:12px;padding:8px 16px;text-align:left;">'
     +plansHtml
@@ -6090,6 +6112,9 @@ function showAccessExpired(isTest){
     +((!isTest && parrainageActif() && bonusOffert() && !(window.CURRENT_PROFILE && accessActive(window.CURRENT_PROFILE).active))
       ? '<div style="margin-top:16px;font-size:13px;color:#bff5d2;line-height:1.5;">✨ '+(window.CURRENT_ROLE==='teacher'?'Vous avez':'Tu as')+' encore <b>'+bonusOffert()+'</b> génération'+(bonusOffert()>1?'s':'')+' offerte'+(bonusOffert()>1?'s':'')+' (parrainage).</div>'
         +'<button onclick="document.getElementById(\'access-expired-overlay\').style.display=\'none\'" style="width:100%;padding:12px;border:none;border-radius:10px;margin-top:8px;background:linear-gradient(135deg,#B8860B,#FFD700);color:#07071a;font-weight:700;font-size:13px;cursor:pointer;font-family:DM Sans,sans-serif;">Utiliser mes générations offertes</button>'
+      : '')
+    +((!isTest && window.CURRENT_PROFILE && !accessActive(window.CURRENT_PROFILE).active)
+      ? '<button onclick="voirMesCoursSansAcces()" style="width:100%;padding:12px;border:1px solid rgba(46,196,182,0.55);border-radius:10px;margin-top:10px;background:rgba(46,196,182,0.1);color:#bff3ee;font-weight:700;font-size:13px;cursor:pointer;font-family:DM Sans,sans-serif;">📚 Voir mes cours déjà générés</button>'
       : '')
     +((!isTest && parrainageActif())
       ? '<button onclick="ouvrirParrainage()" style="width:100%;padding:12px;border:1px solid rgba(37,211,102,0.5);border-radius:10px;margin-top:10px;background:rgba(37,211,102,0.12);color:#bff5d2;font-weight:700;font-size:13px;cursor:pointer;font-family:DM Sans,sans-serif;">🎁 '+(window.CURRENT_ROLE==='teacher'?'Invitez un collègue':'Invite un ami')+' : +2 générations offertes</button>'
