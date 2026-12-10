@@ -72,15 +72,18 @@ async function verifierUtilisateur(request, env) {
 
 // 2) Son essai ou son abonnement est-il actif ? (même règle que l'application)
 function droits(p) {
-  if (!p) return { ok: true, limite: TRIAL_DAILY_LIMIT };          // profil pas encore créé : accès d'essai
+  if (!p) return { ok: true, limite: TRIAL_DAILY_LIMIT, bonus: 0 };          // profil pas encore créé : accès d'essai
   if (p.role === 'admin') return { ok: true, admin: true };
   const maintenant = Date.now();
+  // Générations offertes par le parrainage (requête 22) : en plus de la limite, et même après l'essai
+  const bonus = Math.max(0, Math.floor(Number(p.bonus_generations) || 0));
   if (p.plan && p.plan !== 'free' && p.plan_expires_at && Date.parse(p.plan_expires_at) > maintenant) {
     const limite = p.role === 'teacher' ? PAID_DAILY_LIMIT.teacher
       : (p.niveau === 'primaire' || p.niveau === 'college') ? PAID_DAILY_LIMIT.base : PAID_DAILY_LIMIT.avance;
-    return { ok: true, limite };
+    return { ok: true, limite, bonus };
   }
-  if (p.temp_access_expires_at && Date.parse(p.temp_access_expires_at) > maintenant) return { ok: true, limite: TRIAL_DAILY_LIMIT };
+  if (p.temp_access_expires_at && Date.parse(p.temp_access_expires_at) > maintenant) return { ok: true, limite: TRIAL_DAILY_LIMIT, bonus };
+  if (bonus > 0) return { ok: true, limite: 0, bonus, offertSeulement: true };
   return { ok: false };
 }
 
@@ -255,8 +258,13 @@ export async function onRequestPost(context) {
     }
     if (!d.admin && !d.invite) {
       const r = gid ? await reserverGeneration(ctx, gid) : null;
+      // Essai et formule terminés, générations offertes utilisées entre-temps (autre onglet) : refus
+      if ((r && r.ok === true && r.mode === 'aucun') || (r && r.ok === false && d.offertSeulement && !(Number(r.en_cours) > 0))) {
+        noter({ statut: 'refuse', code: 'ACCES_EXPIRE', detail: 'générations offertes déjà utilisées : Claude pas appelé' });
+        return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule, ou invitez un ami pour gagner des générations offertes.', code: 'ACCES_EXPIRE' });
+      }
       if (r && r.ok === false) {
-        if (Number(r.utilise) >= Number(r.limite)) {
+        if (Number(r.utilise) >= Number(r.limite) + (Number(r.bonus) || 0)) {
           noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + r.limite + ' générations par 24 h atteinte : Claude pas appelé' });
           return repondre(403, { error: '📚 Limite atteinte : ' + r.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
         }
@@ -265,12 +273,16 @@ export async function onRequestPost(context) {
       }
       if (r && r.ok === true) reserve = true;
       const q = r ? null : await etatQuota(ctx);
-      if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite)) {
+      if (q && q.mode === 'aucun' && d.offertSeulement) {
+        noter({ statut: 'refuse', code: 'ACCES_EXPIRE', detail: 'générations offertes déjà utilisées : Claude pas appelé' });
+        return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule, ou invitez un ami pour gagner des générations offertes.', code: 'ACCES_EXPIRE' });
+      }
+      if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite) + (Number(q.bonus) || 0)) {
         noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + q.limite + ' générations par 24 h atteinte : Claude pas appelé' });
         return repondre(403, { error: '📚 Limite atteinte : ' + q.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
       }
       const appels = await compterAppel(ctx);
-      const plafond = d.limite * APPELS_PAR_GENERATION + MARGE_APPELS;
+      const plafond = (d.limite + (d.bonus || 0)) * APPELS_PAR_GENERATION + MARGE_APPELS;
       if (appels !== null && appels > plafond) {
         liberer();
         noter({ statut: 'refuse', code: 'PLAFOND_JOUR', detail: 'trop d\'appels aujourd\'hui (' + appels + ') : Claude pas appelé' });
