@@ -31,7 +31,12 @@ const MAX_TOKENS_LIMIT = 12000;
 
 // Mêmes limites que l'application (générations par tranche de 24 h)
 const TRIAL_DAILY_LIMIT = 2;
-const PAID_DAILY_LIMIT = { base: 5, avance: 8, teacher: 15 };
+const PAID_DAILY_LIMIT = { primaire: 3, college: 5, lycee: 8, superieur: 10, teacher: 15 }; // grille du 11 déc. 2026 (requête 23)
+// Niveau qui fixe la limite : étudiants (université, grande école) = supérieur ; niveau inconnu = lycée
+function niveauLimite(p) {
+  if (p.role === 'university' || p.role === 'grande_ecole') return 'superieur';
+  return PAID_DAILY_LIMIT[p.niveau] && p.niveau !== 'teacher' ? p.niveau : 'lycee';
+}
 // Une génération peut faire plusieurs appels (suite d'un long corrigé, nouvel essai réseau) : plafond large
 const APPELS_PAR_GENERATION = 6;
 const MARGE_APPELS = 10;
@@ -78,8 +83,7 @@ function droits(p) {
   // Générations offertes par le parrainage (requête 22) : en plus de la limite, et même après l'essai
   const bonus = Math.max(0, Math.floor(Number(p.bonus_generations) || 0));
   if (p.plan && p.plan !== 'free' && p.plan_expires_at && Date.parse(p.plan_expires_at) > maintenant) {
-    const limite = p.role === 'teacher' ? PAID_DAILY_LIMIT.teacher
-      : (p.niveau === 'primaire' || p.niveau === 'college') ? PAID_DAILY_LIMIT.base : PAID_DAILY_LIMIT.avance;
+    const limite = p.role === 'teacher' ? PAID_DAILY_LIMIT.teacher : PAID_DAILY_LIMIT[niveauLimite(p)];
     return { ok: true, limite, bonus };
   }
   if (p.temp_access_expires_at && Date.parse(p.temp_access_expires_at) > maintenant) return { ok: true, limite: TRIAL_DAILY_LIMIT, bonus };
