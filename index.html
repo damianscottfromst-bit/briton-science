@@ -1079,7 +1079,7 @@ return false;
     <div class="lp-grid g4">
       <div class="lp-card lp-level reveal"><div class="ic">📚</div><h3>Primaire</h3><p>CP1 · CP2 · CE1 · CE2 · CM1 · CM2</p></div>
       <div class="lp-card lp-level reveal"><div class="ic">🔬</div><h3>Collège</h3><p>6ème · 5ème · 4ème · 3ème</p></div>
-      <div class="lp-card lp-level reveal"><div class="ic">🎓</div><h3>Lycée</h3><p>Seconde à Terminale : séries A, C, D, F1 à F7, G1 à G3</p></div>
+      <div class="lp-card lp-level reveal"><div class="ic">🎓</div><h3>Lycée</h3><p>Seconde à Terminale : séries A, C, D, E, F1 à F4, F7, G1 à G3</p></div>
       <div class="lp-card lp-level reveal"><div class="ic">🏛️</div><h3>Supérieur</h3><p>Licence, Master, Doctorat, BTS et grandes écoles</p></div>
     </div>
     <div class="lp-chips" id="s-matieres">
@@ -1378,13 +1378,15 @@ subs:[
 {id:'1A1',label:'1ère A1',cat:'Général'},{id:'1A2',label:'1ère A2',cat:'Général'},
 {id:'TC',label:'Tle C',cat:'Général'},{id:'TD',label:'Tle D',cat:'Général'},
 {id:'TA1',label:'Tle A1',cat:'Général'},{id:'TA2',label:'Tle A2',cat:'Général'},
+{id:'2T1',label:'Seconde T1',cat:'Technique industriel',full:'Seconde T1 (technique industrielle, vers la 1ère E, F1, F2 ou F3)'},{id:'2T2',label:'Seconde T2',cat:'Technique industriel',full:'Seconde T2 (technique industrielle, vers la 1ère F4 Génie civil)'},
+{id:'2T3',label:'Seconde T3',cat:'Technique industriel',full:'Seconde T3 (technique industrielle, vers la 1ère F7 Biochimie)'},{id:'2F2',label:'Seconde F2',cat:'Technique industriel',full:'Seconde F2 (technique industrielle, vers la 1ère F2 Électronique)'},
+{id:'1E',label:'1ère E',cat:'Technique industriel'},{id:'TE',label:'Tle E',cat:'Technique industriel'},
 {id:'1F1',label:'1ère F1',cat:'Technique industriel'},{id:'TF1',label:'Tle F1',cat:'Technique industriel'},
 {id:'1F2',label:'1ère F2',cat:'Technique industriel'},{id:'TF2',label:'Tle F2',cat:'Technique industriel'},
 {id:'1F3',label:'1ère F3',cat:'Technique industriel'},{id:'TF3',label:'Tle F3',cat:'Technique industriel'},
 {id:'1F4',label:'1ère F4',cat:'Technique industriel'},{id:'TF4',label:'Tle F4',cat:'Technique industriel'},
-{id:'1F5',label:'1ère F5',cat:'Technique industriel'},{id:'TF5',label:'Tle F5',cat:'Technique industriel'},
-{id:'1F6',label:'1ère F6',cat:'Technique industriel'},{id:'TF6',label:'Tle F6',cat:'Technique industriel'},
 {id:'1F7',label:'1ère F7',cat:'Technique industriel'},{id:'TF7',label:'Tle F7',cat:'Technique industriel'},
+{id:'2G1',label:'Seconde G1',cat:'Technique tertiaire'},{id:'2G2',label:'Seconde G2',cat:'Technique tertiaire'},{id:'2G3',label:'Seconde G3',cat:'Technique tertiaire'},
 {id:'1G1',label:'1ère G1',cat:'Technique tertiaire'},{id:'TG1',label:'Tle G1',cat:'Technique tertiaire'},
 {id:'1G2',label:'1ère G2',cat:'Technique tertiaire'},{id:'TG2',label:'Tle G2',cat:'Technique tertiaire'},
 {id:'1G3',label:'1ère G3',cat:'Technique tertiaire'},{id:'TG3',label:'Tle G3',cat:'Technique tertiaire'}
@@ -1611,12 +1613,16 @@ F4:[{id:'construction',label:'Construction',icon:'🏗',color:'#6C63FF'},{id:'to
 F5:[{id:'thermo',label:'Thermodynamique',icon:'🌡',color:'#6C63FF'},{id:'froid_indus',label:'Froid industriel',icon:'❄',color:'#2EC4B6'},{id:'clim',label:'Climatisation',icon:'💨',color:'#F4A261'},{id:'physique',label:'Sciences Physiques',icon:'⚗',color:'#E76F51'}],
 F6:[{id:'chimie_gen',label:'Chimie générale',icon:'⚗',color:'#6C63FF'},{id:'chimie_indus',label:'Chimie industrielle',icon:'🧪',color:'#2EC4B6'},{id:'analyses_chim',label:'Analyses chimiques',icon:'🔬',color:'#F4A261'}],
 F7:[{id:'biochimie',label:'Biochimie',icon:'🧬',color:'#6C63FF'},{id:'microbio',label:'Microbiologie',icon:'🦠',color:'#2EC4B6'},{id:'analyses_bio',label:'Analyses biologiques',icon:'🔬',color:'#F4A261'}],
+E:[{id:'maths',label:'Mathématiques',icon:'∑',color:'#6C63FF'},{id:'physique',label:'Sciences Physiques',icon:'⚗',color:'#E76F51'},{id:'construction_meca',label:'Construction mécanique',icon:'⚙',color:'#2EC4B6'},{id:'dessin_tech',label:'Dessin technique',icon:'📐',color:'#F4A261'}],
+T1:[{id:'physique',label:'Sciences Physiques',icon:'⚗',color:'#E76F51'},{id:'dessin_tech',label:'Dessin technique',icon:'📐',color:'#6C63FF'},{id:'mecanique',label:'Mécanique',icon:'⚙',color:'#2EC4B6'},{id:'electricite',label:'Électricité',icon:'⚡',color:'#F4A261'}],
+T2:[{id:'dessin_bat',label:'Dessin de bâtiment',icon:'📐',color:'#6C63FF'},{id:'techno_bat',label:'Technologie du bâtiment',icon:'🏗',color:'#2EC4B6'},{id:'physique',label:'Sciences Physiques',icon:'⚗',color:'#E76F51'}],
+T3:[{id:'biologie',label:'Biologie',icon:'🧬',color:'#6C63FF'},{id:'biochimie',label:'Biochimie',icon:'🧪',color:'#2EC4B6'},{id:'physique',label:'Sciences Physiques',icon:'⚗',color:'#E76F51'}],
 G1:[{id:'bureautique',label:'Bureautique',icon:'💻',color:'#6C63FF'},{id:'comm_admin',label:'Communication administrative',icon:'✉',color:'#2EC4B6'},{id:'tech_secret',label:'Techniques de secrétariat',icon:'📋',color:'#F4A261'}],
 G2:[{id:'compta',label:'Comptabilité',icon:'📊',color:'#6C63FF'},{id:'fiscalite',label:'Fiscalité',icon:'💰',color:'#2EC4B6'},{id:'gestion',label:'Gestion',icon:'📈',color:'#F4A261'}],
 G3:[{id:'marketing',label:'Marketing',icon:'📣',color:'#6C63FF'},{id:'vente',label:'Vente',icon:'🛒',color:'#2EC4B6'},{id:'commerce',label:'Commerce',icon:'🤝',color:'#F4A261'}],
 };
 // Renvoie l'identifiant de série technique (F1..G3) à partir de l'id de niveau (ex: 'TF2' -> 'F2', '1G1' -> 'G1')
-function getSerieTechnique(subId){if(!subId)return null;const m=subId.match(/(F[1-7]|G[1-3])$/);return m?m[1]:null;}
+function getSerieTechnique(subId){if(!subId)return null;const m=subId.match(/(F[1-7]|G[1-3]|T[1-3]|E)$/);return m?m[1]:null;}
 // Renvoie la liste de matières adaptée au niveau courant
 function getSubjectsForLevel(){
 if(S.cycle==='primaire')return SUBJECTS_PRIMAIRE;
@@ -4776,8 +4782,8 @@ if(isTermD)ivoireRules+=' La série D est scientifique mais moins poussée que l
 // Contexte des séries techniques du lycée ivoirien (F1-F7 industriel, G1-G3 tertiaire)
 const serieTech=S.cycle==='lycee'?getSerieTechnique(S.sub):null;
 if(serieTech){
-const descSerie={F1:'Construction Mécanique (dessin industriel, fabrication et technologie mécanique)',F2:'Électronique (analogique, numérique, automatismes)',F3:'Électrotechnique (installations électriques, machines électriques, distribution d\'énergie)',F4:'Génie Civil / Bâtiment (construction, topographie, résistance des matériaux)',F5:'Froid et Climatisation (thermodynamique, froid industriel, climatisation)',F6:'Chimie Industrielle (chimie générale et industrielle, analyses chimiques)',F7:'Biochimie (biochimie, microbiologie, analyses biologiques)',G1:'Secrétariat (bureautique, communication administrative, techniques de secrétariat)',G2:'Comptabilité (comptabilité, fiscalité, gestion)',G3:'Commerce (marketing, vente, commerce)'};
-const isIndus=/^F/.test(serieTech);
+const descSerie={E:'Mathématiques et Techniques (mathématiques approfondies, sciences physiques, construction mécanique)',T1:'Seconde technique industrielle, tronc commun vers les séries E, F1, F2 et F3 (mathématiques, sciences physiques, dessin technique, mécanique, électricité)',T2:'Seconde technique industrielle, tronc commun vers la série F4 Génie civil (dessin de bâtiment, technologie du bâtiment, sciences physiques)',T3:'Seconde technique industrielle, tronc commun vers la série F7 Biochimie (biologie, biochimie, sciences physiques)',F1:'Construction Mécanique (dessin industriel, fabrication et technologie mécanique)',F2:'Électronique (analogique, numérique, automatismes)',F3:'Électrotechnique (installations électriques, machines électriques, distribution d\'énergie)',F4:'Génie Civil / Bâtiment (construction, topographie, résistance des matériaux)',F5:'Froid et Climatisation (thermodynamique, froid industriel, climatisation)',F6:'Chimie Industrielle (chimie générale et industrielle, analyses chimiques)',F7:'Sciences biologiques / Biochimie (biochimie, microbiologie, analyses biologiques)',G1:'Secrétariat (bureautique, communication administrative, techniques de secrétariat)',G2:'Comptabilité (comptabilité, fiscalité, gestion)',G3:'Commerce (marketing, vente, commerce)'};
+const isIndus=/^(F|E|T)/.test(serieTech);
 ivoireRules+=' Niveau LYCÉE TECHNIQUE, série '+serieTech+' — '+(descSerie[serieTech]||'')+'. C\'est une série de l\'enseignement technique '+(isIndus?'INDUSTRIEL':'TERTIAIRE')+' du système ivoirien. Adapte le cours/exercice au programme technique de cette série, avec des applications professionnelles concrètes du domaine. Les matières techniques de spécialité sont prioritaires, mais les matières générales (français, anglais, maths, philosophie, histoire-géo, EDHC) restent enseignées.';
 }
 // Adaptation pédagogique pour le primaire (jeunes enfants)
@@ -5570,7 +5576,7 @@ async function doLogout(){
 const REG_CLASSES = {
   primaire: ['CP1','CP2','CE1','CE2','CM1','CM2'],
   college: ['6ème','5ème','4ème','3ème'],
-  lycee: ['Seconde A','Seconde C','1ère A1','1ère A2','1ère C','1ère D','1ère F1','1ère F2','1ère F3','1ère F4','1ère F5','1ère F6','1ère F7','1ère G1','1ère G2','1ère G3','Tle A1','Tle A2','Tle C','Tle D','Tle F1','Tle F2','Tle F3','Tle F4','Tle F5','Tle F6','Tle F7','Tle G1','Tle G2','Tle G3'],
+  lycee: ['Seconde A','Seconde C','Seconde T1','Seconde T2','Seconde T3','Seconde F2','Seconde G1','Seconde G2','Seconde G3','1ère A1','1ère A2','1ère C','1ère D','1ère E','1ère F1','1ère F2','1ère F3','1ère F4','1ère F7','1ère G1','1ère G2','1ère G3','Tle A1','Tle A2','Tle C','Tle D','Tle E','Tle F1','Tle F2','Tle F3','Tle F4','Tle F7','Tle G1','Tle G2','Tle G3'],
   superieur: ['Licence 1','Licence 2','Licence 3','Master 1','Master 2','Doctorat','BTS 1','BTS 2','Grande École']
 };
 const REG_LEVEL_LABELS = {primaire:'Primaire',college:'Collège',lycee:'Lycée',superieur:'Supérieur'};
