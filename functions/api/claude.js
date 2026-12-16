@@ -31,7 +31,7 @@ const MAX_TOKENS_LIMIT = 12000;
 
 // Mêmes limites que l'application (générations par tranche de 24 h)
 const TRIAL_DAILY_LIMIT = 2;
-const PAID_DAILY_LIMIT = { primaire: 3, college: 5, lycee: 8, superieur: 10, teacher: 15 }; // grille du 11 déc. 2026 (requête 23)
+const PAID_DAILY_LIMIT = { primaire: 2, college: 3, lycee: 6, superieur: 10, teacher: 12 }; // limites par 24 h du 16 déc. 2026 (requête 24)
 // Niveau qui fixe la limite : étudiants (université, grande école) = supérieur ; niveau inconnu = lycée
 function niveauLimite(p) {
   if (p.role === 'university' || p.role === 'grande_ecole') return 'superieur';
@@ -268,6 +268,10 @@ export async function onRequestPost(context) {
         return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule, ou invitez un ami pour gagner des générations offertes.', code: 'ACCES_EXPIRE' });
       }
       if (r && r.ok === false) {
+        if (r.total_atteint === true && !(Number(r.bonus) > 0)) {   // requête 24 : total de la formule atteint
+          noter({ statut: 'refuse', code: 'TOTAL_FORMULE', detail: 'toutes les générations de la formule utilisées : Claude pas appelé' });
+          return repondre(403, { error: '📚 Vous avez utilisé toutes les générations de votre formule. Reprenez une formule pour continuer : ses générations s\'ajoutent immédiatement.', code: 'TOTAL_FORMULE' });
+        }
         if (Number(r.utilise) >= Number(r.limite) + (Number(r.bonus) || 0)) {
           noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + r.limite + ' générations par 24 h atteinte : Claude pas appelé' });
           return repondre(403, { error: '📚 Limite atteinte : ' + r.limite + ' générations par 24 h. Revenez à l\'heure indiquée ou reprenez une formule.', code: 'QUOTA_24H' });
@@ -280,6 +284,10 @@ export async function onRequestPost(context) {
       if (q && q.mode === 'aucun' && d.offertSeulement) {
         noter({ statut: 'refuse', code: 'ACCES_EXPIRE', detail: 'générations offertes déjà utilisées : Claude pas appelé' });
         return repondre(403, { error: '⏳ Votre essai gratuit ou votre abonnement est terminé. Choisissez une formule, ou invitez un ami pour gagner des générations offertes.', code: 'ACCES_EXPIRE' });
+      }
+      if (q && q.mode === 'paye' && q.total_atteint === true && !(Number(q.bonus) > 0)) {
+        noter({ statut: 'refuse', code: 'TOTAL_FORMULE', detail: 'toutes les générations de la formule utilisées : Claude pas appelé' });
+        return repondre(403, { error: '📚 Vous avez utilisé toutes les générations de votre formule. Reprenez une formule pour continuer : ses générations s\'ajoutent immédiatement.', code: 'TOTAL_FORMULE' });
       }
       if (q && (q.mode === 'essai' || q.mode === 'paye') && Number(q.utilise) >= Number(q.limite) + (Number(q.bonus) || 0)) {
         noter({ statut: 'refuse', code: 'QUOTA_24H', detail: 'limite de ' + q.limite + ' générations par 24 h atteinte : Claude pas appelé' });
