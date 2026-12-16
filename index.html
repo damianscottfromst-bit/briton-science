@@ -150,7 +150,7 @@ function getDeviceFingerprint(){
 // ===== RÉGLAGES COMMERCIAUX (tout se modifie ici, en un seul endroit) =====
 const TRIAL_DAYS = 3;                 // durée de l'essai gratuit, en jours (démarre à la 1re connexion)
 const TRIAL_DAILY_LIMIT = 2;          // cours / exercices / corrections par tranche de 24 h pendant l'essai
-const PAID_DAILY_LIMIT = {primaire:3, college:5, lycee:8, superieur:10, teacher:15}; // limite par tranche de 24 h avec une formule payante (grille du 11 déc. 2026, requête 23)
+const PAID_DAILY_LIMIT = {primaire:2, college:3, lycee:6, superieur:10, teacher:12}; // limites par 24 h du 16 déc. 2026 (requête 24)
 // Une « journée » = 24 h comptées à partir de l'heure du paiement (ou du début de l'essai) : pas de remise à zéro à minuit (requête 19)
 const STUDENT_PRICES = {              // tarifs élèves et étudiants (FCFA) : Pass Jour / Pass Semaine / Pro Mensuel
   primaire:  {day:200,  week:600,  month:1000},
@@ -237,8 +237,11 @@ async function usageAllowed(){
       if(q && typeof q.bonus==='number' && ('bonus_generations' in p)) p.bonus_generations=q.bonus;
       if(q && (q.mode==='essai'||q.mode==='paye') && typeof q.limite==='number'){
         const b=Number(q.bonus)||0;   // générations offertes (parrainage, requête 22)
-        if(Number(q.utilise)>=q.limite+b){ showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
-        if(Number(q.utilise)+(Number(q.en_cours)||0)>=q.limite+b){ showGenerationEnCours(); return false; }
+        if(q.mode==='paye' && ('pass_reste' in q)) p.pass_reste=q.pass_reste;
+        // Requête 24 : il faut de la place dans la tranche de 24 h ET dans le total de la formule
+        const fen=q.limite-Number(q.utilise), tot=(typeof q.pass_reste==='number')?q.pass_reste:Infinity, dispo=Math.min(fen,tot);
+        if(dispo+b<=0){ if(q.mode==='paye' && q.total_atteint) showTotalFormule(p, q); else showQuotaReached(q.limite, q.mode==='paye', p, q); return false; }
+        if(dispo+b-(Number(q.en_cours)||0)<=0){ showGenerationEnCours(); return false; }
         return true;
       }
       if(q && q.mode==='bonus'){   // essai ou formule terminé, mais générations offertes
@@ -281,6 +284,15 @@ async function countUsage(){
 }
 // Ce que veut dire « génération » pour un élève
 function libQuota(n){ return n+' cours, exercices ou corrigés par 24\u00a0h'; }
+// Requête 24 : total de générations d'une formule = prix ÷ 50 (une génération coûte environ 40 F d'IA)
+function totalFormule(plan){
+  if(window.CURRENT_ROLE==='teacher'){
+    const tl=(window.CURRENT_PROFILE&&window.CURRENT_PROFILE.teacher_level)||'college_lycee';
+    const tp=TEACHER_PLANS[tl]||TEACHER_PLANS.college_lycee;
+    return Math.max(1,Math.floor(Math.floor(tp.amount*({day:1,week:7}[plan]||30)/30)/50));
+  }
+  const g=studentGrid(); return Math.max(1,Math.floor((g[plan]||g.month)/50));
+}
 // « aujourd'hui à 15:20 », « demain à 11:50 », « le jeudi 10 décembre à 09:05 »
 function dateHeureFr(d){
   const heure=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
@@ -298,6 +310,18 @@ function quotaReprise(q){
   if(!quand || isNaN(quand.getTime())) quand=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
   const ms=Math.max(0,quand-now), h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
   return {minuit:quand, quand:dateHeureFr(quand), dans:(h>0?h+' h '+String(m).padStart(2,'0'):m+' min')};
+}
+// Requête 24 : toutes les générations de la formule sont utilisées (le total, pas seulement les 24 h)
+function showTotalFormule(p, q){
+  p = p || window.CURRENT_PROFILE || {};
+  showQuotaReached((q && q.limite) || planStatus(p).limit, true, p, q);   // même fenêtre et mêmes boutons
+  const ov=document.getElementById('quota-overlay'); if(!ov) return;
+  const nom = p.role==='teacher' ? 'votre abonnement' : ({day:'votre Pass Jour',week:'votre Pass Semaine',month:'votre Pro Mensuel'}[p.plan]||'votre formule');
+  const titre=ov.querySelector('div[style*="Cinzel"]'); if(titre) titre.innerHTML='Formule entièrement utilisée';
+  const t=document.getElementById('quota-texte');
+  if(t) t.innerHTML='Vous avez utilisé <b>toutes les générations</b> prévues avec '+nom+' (une génération = un cours, un exercice ou un corrigé).<br><br>'
+    +'Pour continuer tout de suite, reprenez une formule : ses générations s\'ajoutent immédiatement.<br><br>'
+    +'Vos cours déjà générés restent dans « 📚 Mes cours ».';
 }
 // Requête 21 : une autre génération de ce compte est en cours (autre onglet, autre téléphone)
 function showGenerationEnCours(){
@@ -321,7 +345,8 @@ function showQuotaReached(limit, paid, p, q){
     const nom = p.role==='teacher' ? 'votre abonnement' : ({day:'votre Pass Jour',week:'votre Pass Semaine',month:'votre formule mensuelle'}[p.plan]||'votre formule');
     texte='Vous avez utilisé les <b>'+limit+'</b> générations prévues pour 24&nbsp;h avec '+nom+' (une génération = un cours, un exercice ou un corrigé).<br><br>';
     if(finAvantReprise) texte+=nom.charAt(0).toUpperCase()+nom.slice(1)+' se termine <b>'+dateHeureFr(fin)+'</b>.';
-    else texte+='Vous aurez de nouveau <b>'+limit+'</b> générations <b>'+r.quand+'</b> (dans '+r.dans+').';
+    else { const nouv=(typeof p.pass_reste==='number')?Math.min(limit,p.pass_reste):limit;   // requête 24 : pas plus que le reste de la formule
+      texte+='Vous aurez de nouveau <b>'+nouv+'</b> génération'+(nouv>1?'s':'')+' <b>'+r.quand+'</b> (dans '+r.dans+').'; }
     texte+='<br><br>Pour continuer tout de suite, reprenez une formule : elle démarre immédiatement avec un compteur neuf.';
   } else {
     texte='Vous avez utilisé vos <b>'+limit+'</b> générations gratuites prévues pour 24&nbsp;h (une génération = un cours, un exercice ou un corrigé).<br><br>';
@@ -1634,6 +1659,7 @@ const techIds=tech.map(t=>t.id);
 const communes=MATIERES_COMMUNES_LYCEE.filter(c=>!techIds.includes(c.id));
 return [...tech,...communes,{id:'autre',label:'Autre',icon:'✦',color:'#A8DADC'}];
 }
+if(S.cycle==='lycee')return matieresLyceeGeneral(S.sub);
 return SUBJECTS;
 }
 // ===== MATIÈRES DU PRIMAIRE IVOIRIEN (CP1 à CM2) =====
@@ -1663,11 +1689,31 @@ aem:['Le dessin libre','Le coloriage','Le découpage','Le collage','Le pliage','
 anglais:['Greetings (les salutations)','Numbers (les nombres)','Colors (les couleurs)','The family (la famille)','Animals (les animaux)','The body (le corps)','Days of the week (les jours)','Classroom objects (objets de la classe)'],
 chant:['Les comptines','Les chants patriotiques','Les poésies','Les récitations','Les fables'],
 };
-// Recherche une matière dans les deux listes (primaire + général)
+// ===== MATIÈRES DU LYCÉE GÉNÉRAL (séries A, C, D) — programme ivoirien =====
+// Philosophie : 1ère et Terminale seulement. Espagnol / Allemand (LV2) : séries A seulement.
+const SUBJECTS_LYCEE_GENERAL=[
+{id:'maths',label:'Mathématiques',labelEN:'Mathematics',icon:'∑',color:'#6C63FF'},
+{id:'physique_chimie',label:'Physique-Chimie',labelEN:'Physics-Chemistry',icon:'⚗',color:'#E76F51'},
+{id:'svt',label:'SVT',labelEN:'Life & Earth Sciences',icon:'🧬',color:'#2EC4B6'},
+{id:'philo',label:'Philosophie',labelEN:'Philosophy',icon:'💭',color:'#B5838D'},
+{id:'francais',label:'Français',labelEN:'French',icon:'Aa',color:'#FF6B6B'},
+{id:'anglais',label:'Anglais',labelEN:'English',icon:'🌐',color:'#E9C46A'},
+{id:'espagnol',label:'Espagnol',labelEN:'Spanish',icon:'🗣',color:'#F28482'},
+{id:'allemand',label:'Allemand',labelEN:'German',icon:'🗣',color:'#84A59D'},
+{id:'histoire',label:'Histoire-Géo',labelEN:'History-Geography',icon:'⏳',color:'#F4A261'},
+{id:'edhc',label:'EDHC',labelEN:'Civic education',icon:'⚖',color:'#90BE6D'},
+{id:'autre',label:'Autre',labelEN:'Other',icon:'✦',color:'#A8DADC'}
+];
+function matieresLyceeGeneral(sub){
+  const c=String(sub||''), seconde=/^2/.test(c), serieA=/A/.test(c);
+  return SUBJECTS_LYCEE_GENERAL.filter(m=>(m.id!=='philo'||!seconde)&&((m.id!=='espagnol'&&m.id!=='allemand')||serieA));
+}
+// Recherche une matière dans les listes (primaire, général, lycée, séries techniques)
 function findSubject(id){
 if(!id)return null;
 const inPrim=SUBJECTS_PRIMAIRE.find(s=>s.id===id);if(inPrim)return inPrim;
 const inGen=SUBJECTS.find(s=>s.id===id);if(inGen)return inGen;
+const inLyc=SUBJECTS_LYCEE_GENERAL.find(s=>s.id===id);if(inLyc)return inLyc;
 const inCommon=MATIERES_COMMUNES_LYCEE.find(s=>s.id===id);if(inCommon)return inCommon;
 for(const k in MATIERES_SERIE){const f=MATIERES_SERIE[k].find(s=>s.id===id);if(f)return f;}
 return {id:id,label:id,icon:'✦',color:'#A8DADC'};
@@ -3957,10 +4003,22 @@ async function offrirEssai(id){
   }
   FICHE.offreEnCours=null; render();
 }
-// Écrire un e-mail dans Gmail (nouvel onglet), sans passer par la fenêtre Windows « choisir une application »
+// Téléphone (Android, iPhone) : « mailto: » ouvre l'appli Gmail avec l'e-mail déjà écrit
+// (Gmail Web sur téléphone ignore la rédaction et n'affiche que la boîte de réception).
+// Ordinateur : Gmail dans un nouvel onglet, sans la fenêtre Windows « choisir une application ».
+function estTelephone(){
+  try{ const ua=navigator.userAgent||''; return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints>1 && /Macintosh/.test(ua)); }catch(e){ return false; }
+}
 function ficheLienGmail(email, sujet, corps){
-  return 'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(String(email||''))
+  const a=String(email||'').trim();
+  if(estTelephone()) return 'mailto:'+encodeURI(a)+'?subject='+encodeURIComponent(sujet||'')+'&body='+encodeURIComponent(corps||'');
+  return 'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(a)
     +(sujet?'&su='+encodeURIComponent(sujet):'')+(corps?'&body='+encodeURIComponent(corps):'');
+}
+// Attributs du lien e-mail : pas de nouvel onglet pour « mailto: » (sinon un onglet vide reste ouvert sur le téléphone)
+function ficheAttrsMail(email, sujet, corps){
+  const h=ficheAttr(ficheLienGmail(email,sujet,corps));
+  return estTelephone()?`href="${h}"`:`href="${h}" target="_blank" rel="noopener"`;
 }
 function ficheCopierMessage(id){
   const u=FICHE.liste.find(x=>x.id===id); if(!u||!FICHE.info) return;
@@ -3977,7 +4035,7 @@ function ficheBlocOffre(u){
   if(FICHE.info&&FICHE.info.id===id){
     const msg=ficheMessageOffert(u,FICHE.info.fin);
     const wa=u.whatsapp?`<a class="fiche-btn wa" href="https://wa.me/${String(u.whatsapp).replace(/\D/g,'')}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Le prévenir sur WhatsApp</a>`:'';
-    const ml=u.email?`<a class="fiche-btn" href="${ficheAttr(ficheLienGmail(u.email,'Briton Science : 3 jours offerts',msg))}" target="_blank" rel="noopener">✉️ Le prévenir par Gmail</a>`:'';
+    const ml=u.email?`<a class="fiche-btn" ${ficheAttrsMail(u.email,'Briton Science : 3 jours offerts',msg)}>✉️ Le prévenir par e-mail</a>`:'';
     const cp=`<button class="fiche-btn" onclick="ficheCopierMessage('${id}')">${FICHE.copie===id?'✓ Message copié':'📋 Copier le message'}</button>`;
     return `<div class="fiche-info">✅ 3 jours offerts à ${nom}, jusqu'au ${paieDate(FICHE.info.fin)}. Il doit ouvrir briton-science.com ou recharger la page.<div class="fiche-actions">${wa}${ml}${cp}</div></div>`;
   }
@@ -4122,7 +4180,8 @@ function carteInscrit(u){
   const st=ficheStatut(u), ouvert=FICHE.ouvert===id;
   const dec=[u.classe,u.filiere?'filière '+u.filiere:''].filter(Boolean).join(' · ');
   const gen=Number(u.generations)||0, auj=Number(u.generations_aujourdhui)||0, gardes=Number(u.gardes)||0;
-  const mail=u.email?`<a class="fiche-btn" href="${ficheAttr(ficheLienGmail(u.email,'Briton Science','Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science 🙂 '))}" target="_blank" rel="noopener">✉️ E-mail</a>`:'';
+  const bienv=st.code==='essai'||st.code==='attente';
+  const mail=u.email?`<a class="fiche-btn" ${ficheAttrsMail(u.email, bienv?'Bienvenue sur Briton Science':'Briton Science', bienv?messageBienvenue(u,'email'):'Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science. ')}>${bienv&&!u.whatsapp?'✉️ Bienvenue par e-mail':'✉️ E-mail'}</a>`:'';
   return `<div class="fiche-carte${ouvert?' ouverte':''}">
 <div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}${u.compte_test?' <span class="fiche-test">🧪 Compte de test</span>':''}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
@@ -4390,7 +4449,11 @@ async function rafraichirBonus(){
   try{
     const {data,error}=await supa.rpc('etat_quota'); if(error) return;
     const q=(typeof data==='string')?JSON.parse(data):(data||{});
-    if(typeof q.bonus==='number' && q.bonus!==bonusOffert()){ p.bonus_generations=q.bonus; if(!S.loading && typeof render==='function') render(); }
+    const avant=p.pass_reste;
+    if(q.mode==='paye' && ('pass_reste' in q)) p.pass_reste=q.pass_reste;   // requête 24 : générations restantes sur la formule
+    const bonusChange=(typeof q.bonus==='number' && q.bonus!==bonusOffert());
+    if(bonusChange) p.bonus_generations=q.bonus;
+    if((bonusChange || p.pass_reste!==avant) && !S.loading && typeof render==='function') render();
   }catch(e){}
 }
 // ===== VILLES ET PARRAINAGE (administrateur, requête 22) =====
@@ -4624,8 +4687,18 @@ function statsRoleLabel(r,n){
 // Lien WhatsApp vers un inscrit, avec un message de bienvenue prérempli
 // Message de bienvenue envoyé sur WhatsApp à un nouvel inscrit (bouton WhatsApp des fiches et du tableau « Derniers inscrits »).
 // Pas d'émoji : WhatsApp sur ordinateur (Windows) les transforme en « � » quand ils arrivent par un lien.
-function messageBienvenue(u){
+function messageBienvenue(u, canal){
   const nom=String(u.nom||'').trim();
+  // Par e-mail : « pas par e-mail » et le numéro WhatsApp pour une aide plus rapide
+  if(canal==='email'){
+    const vous=u.role==='teacher';
+    return messageBienvenue(u)
+      .replace(vous?'pas sur WhatsApp. Ici, c\'est seulement pour vous aider.':'pas sur WhatsApp. Ici, c\'est seulement pour t\'aider.',
+               vous?'pas par e-mail. Ici, c\'est seulement pour vous aider.':'pas par e-mail. Ici, c\'est seulement pour t\'aider.')
+      .replace(vous?'Une question ? Répondez-moi ici.':'Une question ? Réponds-moi ici.',
+               (vous?'Une question ? Répondez à cet e-mail ou écrivez-moi sur WhatsApp : 07 58 40 51 78.':'Une question ? Réponds à cet e-mail ou écris-moi sur WhatsApp : 07 58 40 51 78.')
+               +'\n\nBriton Science\nbriton-science.com');
+  }
   if(u.role==='teacher'){
     return 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. Merci pour votre inscription ! '
       +'Votre essai gratuit de 3 jours est actif : vous pouvez générer '+libQuota(TRIAL_DAILY_LIMIT)+'.\n\n'
@@ -4708,7 +4781,7 @@ ${jours.map(j=>{const d=String(j.jour||'');return `<div style="display:grid;grid
 <div style="overflow-x:auto;border:1px solid rgba(255,255,255,0.06);border-radius:11px;margin-bottom:16px;">
 <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:520px;">
 <thead><tr style="background:rgba(255,215,0,0.06);color:#FFD700;text-align:left;"><th style="padding:8px;">Inscrit le</th><th style="padding:8px;">Nom / e-mail</th><th style="padding:8px;">Profil</th><th style="padding:8px;" title="E-mail confirmé">✉️</th><th style="padding:8px;" title="Dernière fois que l'inscrit a ouvert l'application ou généré un cours">Dernière activité</th><th style="padding:8px;text-align:right;" title="Générations réussies">⚡</th><th style="padding:8px;text-align:right;" title="Requêtes à l'IA (serveur)">🤖</th></tr></thead>
-<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:''}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(derniereActivite(u))}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
+<tbody>${der.map(u=>`<tr style="border-top:1px solid rgba(255,255,255,0.05);color:#d8d8ea;"><td style="padding:7px 8px;white-space:nowrap;">${fd(u.inscrit_le)}</td><td style="padding:7px 8px;"><div style="color:#fff;">${escHtml(String(u.nom||'—'))}</div><div style="color:#888;">${escHtml(String(u.email||''))}</div>${u.whatsapp?`<a href="${lienWhatsAppInscrit(u)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(61,220,132,0.12);border:1px solid rgba(61,220,132,0.4);color:#3ddc84;font-weight:700;text-decoration:none;white-space:nowrap;">💬 ${escHtml(String(u.whatsapp))}</a>`:(u.email?`<a ${ficheAttrsMail(u.email,'Bienvenue sur Briton Science',messageBienvenue(u,'email'))} style="display:inline-block;margin-top:5px;padding:3px 9px;border-radius:12px;background:rgba(108,99,255,0.14);border:1px solid rgba(108,99,255,0.45);color:#b8b3ff;font-weight:700;text-decoration:none;white-space:nowrap;">✉️ Bienvenue par e-mail</a>`:'')}</td><td style="padding:7px 8px;">${escHtml(statsRoleLabel(u.role,u.niveau))}</td><td style="padding:7px 8px;">${u.confirme?'✅':'⏳'}</td><td style="padding:7px 8px;white-space:nowrap;">${fd(derniereActivite(u))}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.generations)?'#FFD700':'#666'};">${n(u.generations)}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${n(u.appels_ia)?'#E76F51':'#555'};">${n(u.appels_ia)}</td></tr>`).join('')}</tbody>
 </table></div>
 <div class="tip-box" style="background:rgba(46,196,182,0.07);border:1px solid rgba(46,196,182,0.25);color:#8fe6de;">ℹ️ ⚡ = générations réussies (cours, exercices, corrigés), comptées par l'application. 🤖 = requêtes envoyées à l'IA, comptées par le serveur (un cours = 1 à 3 requêtes) : si 🤖 augmente, l'inscrit utilise vraiment l'application. Vos tests d'administrateur ne sont pas comptés dans les totaux. 🧪 = visiteurs qui ont essayé sans créer de compte (1 cours gratuit chacun). ⏳ = e-mail pas encore confirmé. Le nombre de <b>visiteurs</b> du site se trouve dans Cloudflare → Web Analytics.</div>
 </div>`;
@@ -5253,7 +5326,7 @@ function buildAccessBanner(){
         planName=planNames[p.plan]||'Pro';
       }
       const reste = days>0 ? days+' jour'+(days>1?'s':'')+' '+hours+'h' : hours+'h';
-      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+' · '+libQuota(planStatus(p).limit)+(bonusOffert()?' · ✨ +'+bonusOffert()+' offerte'+(bonusOffert()>1?'s':''):'')+'</span></div>';
+      return out+'<div style="background:linear-gradient(135deg,rgba(46,196,182,0.15),rgba(46,196,182,0.05));border:1px solid rgba(46,196,182,0.35);border-radius:10px;padding:9px 14px;margin-bottom:16px;font-size:12px;color:#7ef0e8;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>⭐ <b>'+planName+'</b> actif — '+reste+' restant'+(days>1?'s':'')+' · '+libQuota(planStatus(p).limit)+((typeof p.pass_reste==='number')?' · <b>'+p.pass_reste+'</b> restante'+(p.pass_reste>1?'s':'')+' sur la formule':'')+(bonusOffert()?' · ✨ +'+bonusOffert()+' offerte'+(bonusOffert()>1?'s':''):'')+'</span></div>';
     }
   }
   // Essai gratuit (en jours)
@@ -6104,15 +6177,15 @@ function showAccessExpired(isTest){
     const tp=TEACHER_PLANS[tl]||TEACHER_PLANS.college_lycee;
     selectedPlan='month';
     introText='Pour continuer à créer vos cours et exercices, souscrivez à votre abonnement enseignant :';
-    plansHtml=planRow('💼',tp.label,'30 jours · '+libQuota(PAID_DAILY_LIMIT.teacher),tp.amount.toLocaleString('fr-FR')+' FCFA','month');
+    plansHtml=planRow('💼',tp.label,'30 jours · '+libQuota(PAID_DAILY_LIMIT.teacher)+' · '+totalFormule('month')+' au total',tp.amount.toLocaleString('fr-FR')+' FCFA','month');
     payBtnLabel='💳 M\'abonner avec Wave';
   } else {
     introText='Pour continuer à générer des cours et exercices, choisissez une formule :';
     const g=studentGrid(), f=n=>n.toLocaleString('fr-FR')+' FCFA';
     const lim=libQuota(PAID_DAILY_LIMIT[niveauTarif()]);
     plansHtml=planRow('⏱️','Pass Jour','24 heures · '+lim,f(g.day),'day')
-      +planRow('📅','Pass Semaine','7 jours · '+lim,f(g.week),'week')
-      +planRow('⭐','Pro Mensuel','30 jours · '+lim,f(g.month),'month');
+      +planRow('📅','Pass Semaine','7 jours · '+lim+' · '+totalFormule('week')+' au total',f(g.week),'week')
+      +planRow('⭐','Pro Mensuel','30 jours · '+lim+' · '+totalFormule('month')+' au total',f(g.month),'month');
     payBtnLabel='💳 Passer Pro avec Wave';
   }
   ov.innerHTML='<div style="width:100%;max-width:430px;margin:auto;background:rgba(255,255,255,0.03);border:1px solid rgba(255,215,0,0.25);border-radius:18px;padding:34px 28px;box-shadow:0 20px 60px rgba(0,0,0,0.6);text-align:center;">'
