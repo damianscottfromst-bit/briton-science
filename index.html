@@ -1104,7 +1104,7 @@ return false;
     <div class="lp-grid g4">
       <div class="lp-card lp-level reveal"><div class="ic">📚</div><h3>Primaire</h3><p>CP1 · CP2 · CE1 · CE2 · CM1 · CM2</p></div>
       <div class="lp-card lp-level reveal"><div class="ic">🔬</div><h3>Collège</h3><p>6ème · 5ème · 4ème · 3ème</p></div>
-      <div class="lp-card lp-level reveal"><div class="ic">🎓</div><h3>Lycée</h3><p>Seconde à Terminale : séries A, C, D, E, F1 à F4, F7, G1 à G3</p></div>
+      <div class="lp-card lp-level reveal"><div class="ic">🎓</div><h3>Lycée</h3><p>Seconde à Terminale : séries A, B, C, D, E, F1 à F4, F7, G1, G2</p></div>
       <div class="lp-card lp-level reveal"><div class="ic">🏛️</div><h3>Supérieur</h3><p>Licence, Master, Doctorat, BTS et grandes écoles</p></div>
     </div>
     <div class="lp-chips" id="s-matieres">
@@ -1398,11 +1398,11 @@ subs:[{id:'CP1',label:'CP1',full:'Cours Préparatoire 1ère Année'},{id:'CP2',l
 subs:[{id:'6e',label:'6ème'},{id:'5e',label:'5ème'},{id:'4e',label:'4ème'},{id:'3e',label:'3ème'}]},
 {id:'lycee',label:'Lycée',emoji:'🎓',color:'#F4A261',
 subs:[
-{id:'2C',label:'Seconde C',cat:'Général'},{id:'2A',label:'Seconde A',cat:'Général'},
+{id:'2C',label:'Seconde C',cat:'Général'},{id:'2A',label:'Seconde A',cat:'Général'},{id:'2B',label:'Seconde B',cat:'Général',full:'Seconde B (série économique et sociale)'},
 {id:'1C',label:'1ère C',cat:'Général'},{id:'1D',label:'1ère D',cat:'Général'},
-{id:'1A1',label:'1ère A1',cat:'Général'},{id:'1A2',label:'1ère A2',cat:'Général'},
+{id:'1A1',label:'1ère A1',cat:'Général'},{id:'1A2',label:'1ère A2',cat:'Général'},{id:'1B',label:'1ère B',cat:'Général',full:'1ère B (série économique et sociale)'},
 {id:'TC',label:'Tle C',cat:'Général'},{id:'TD',label:'Tle D',cat:'Général'},
-{id:'TA1',label:'Tle A1',cat:'Général'},{id:'TA2',label:'Tle A2',cat:'Général'},
+{id:'TA1',label:'Tle A1',cat:'Général'},{id:'TA2',label:'Tle A2',cat:'Général'},{id:'TB',label:'Tle B',cat:'Général',full:'Tle B (série économique et sociale)'},
 {id:'2T1',label:'Seconde T1',cat:'Technique industriel',full:'Seconde T1 (technique industrielle, vers la 1ère E, F1, F2 ou F3)'},{id:'2T2',label:'Seconde T2',cat:'Technique industriel',full:'Seconde T2 (technique industrielle, vers la 1ère F4 Génie civil)'},
 {id:'2T3',label:'Seconde T3',cat:'Technique industriel',full:'Seconde T3 (technique industrielle, vers la 1ère F7 Biochimie)'},{id:'2F2',label:'Seconde F2',cat:'Technique industriel',full:'Seconde F2 (technique industrielle, vers la 1ère F2 Électronique)'},
 {id:'1E',label:'1ère E',cat:'Technique industriel'},{id:'TE',label:'Tle E',cat:'Technique industriel'},
@@ -1411,10 +1411,9 @@ subs:[
 {id:'1F3',label:'1ère F3',cat:'Technique industriel'},{id:'TF3',label:'Tle F3',cat:'Technique industriel'},
 {id:'1F4',label:'1ère F4',cat:'Technique industriel'},{id:'TF4',label:'Tle F4',cat:'Technique industriel'},
 {id:'1F7',label:'1ère F7',cat:'Technique industriel'},{id:'TF7',label:'Tle F7',cat:'Technique industriel'},
-{id:'2G1',label:'Seconde G1',cat:'Technique tertiaire'},{id:'2G2',label:'Seconde G2',cat:'Technique tertiaire'},{id:'2G3',label:'Seconde G3',cat:'Technique tertiaire'},
+{id:'2G1',label:'Seconde G1',cat:'Technique tertiaire'},{id:'2G2',label:'Seconde G2',cat:'Technique tertiaire'},
 {id:'1G1',label:'1ère G1',cat:'Technique tertiaire'},{id:'TG1',label:'Tle G1',cat:'Technique tertiaire'},
-{id:'1G2',label:'1ère G2',cat:'Technique tertiaire'},{id:'TG2',label:'Tle G2',cat:'Technique tertiaire'},
-{id:'1G3',label:'1ère G3',cat:'Technique tertiaire'},{id:'TG3',label:'Tle G3',cat:'Technique tertiaire'}
+{id:'1G2',label:'1ère G2',cat:'Technique tertiaire'},{id:'TG2',label:'Tle G2',cat:'Technique tertiaire'}
 ]},
 {id:'superieur',label:'Supérieur',emoji:'🏛️',color:'#E9C46A',
 subs:[{id:'L1',label:'Licence 1',full:'Université — Licence 1'},{id:'L2',label:'Licence 2',full:'Université — Licence 2'},{id:'L3',label:'Licence 3',full:'Université — Licence 3'},
@@ -1692,6 +1691,7 @@ chant:['Les comptines','Les chants patriotiques','Les poésies','Les récitation
 // ===== MATIÈRES DU LYCÉE GÉNÉRAL (séries A, C, D) — programme ivoirien =====
 // Philosophie : 1ère et Terminale seulement. Espagnol / Allemand (LV2) : séries A seulement.
 const SUBJECTS_LYCEE_GENERAL=[
+{id:'ses',label:'Sciences économiques et sociales',labelEN:'Economics & social sciences',icon:'📈',color:'#2A9D8F'},   // série B seulement
 {id:'maths',label:'Mathématiques',labelEN:'Mathematics',icon:'∑',color:'#6C63FF'},
 {id:'physique_chimie',label:'Physique-Chimie',labelEN:'Physics-Chemistry',icon:'⚗',color:'#E76F51'},
 {id:'svt',label:'SVT',labelEN:'Life & Earth Sciences',icon:'🧬',color:'#2EC4B6'},
@@ -1705,8 +1705,11 @@ const SUBJECTS_LYCEE_GENERAL=[
 {id:'autre',label:'Autre',labelEN:'Other',icon:'✦',color:'#A8DADC'}
 ];
 function matieresLyceeGeneral(sub){
-  const c=String(sub||''), seconde=/^2/.test(c), serieA=/A/.test(c);
-  return SUBJECTS_LYCEE_GENERAL.filter(m=>(m.id!=='philo'||!seconde)&&((m.id!=='espagnol'&&m.id!=='allemand')||serieA));
+  const c=String(sub||''), seconde=/^2/.test(c), serieA=/A/.test(c), serieB=/B$/.test(c);
+  // Série B (économique et sociale) : Sciences économiques et sociales, Mathématiques, Physique-Chimie,
+  // Philosophie (sauf en Seconde), Français, Anglais, LV2 (Espagnol ou Allemand), Histoire-Géo, EDHC — pas de SVT
+  if(serieB) return SUBJECTS_LYCEE_GENERAL.filter(m=>m.id!=='svt'&&(m.id!=='philo'||!seconde));
+  return SUBJECTS_LYCEE_GENERAL.filter(m=>m.id!=='ses'&&(m.id!=='philo'||!seconde)&&((m.id!=='espagnol'&&m.id!=='allemand')||serieA));
 }
 // Recherche une matière dans les listes (primaire, général, lycée, séries techniques)
 function findSubject(id){
@@ -4852,6 +4855,8 @@ if(!isLesson)ivoireRules+=' En Côte d\'Ivoire, les Mathématiques en Terminale 
 if(isTermC)ivoireRules+=' La série C est la série scientifique la plus exigeante : propose des sujets de NIVEAU ÉLEVÉ, plus abstraits et rigoureux, avec démonstrations, raisonnements approfondis et questions de synthèse (plus complexes que la série D).';
 if(isTermD)ivoireRules+=' La série D est scientifique mais moins poussée que la série C : propose des sujets de difficulté MODÉRÉE, plus appliqués et concrets, moins abstraits que ceux de la série C.';
 }
+// Série B (économique et sociale) du lycée ivoirien
+if(S.cycle==='lycee'&&/B$/.test(S.sub||''))ivoireRules+=' Niveau LYCÉE, série B (économique et sociale) du système ivoirien : les matières principales sont les Sciences économiques et sociales, les Mathématiques et le Français. Adapte le cours/exercice au programme de la série B (au BAC B : Français, Histoire-Géographie, Mathématiques, Philosophie, Physique-Chimie et Sciences économiques et sociales), avec des exemples tirés de l\'économie ivoirienne (FCFA, entreprises, marchés, cacao, UEMOA, BCEAO).';
 // Contexte des séries techniques du lycée ivoirien (F1-F7 industriel, G1-G3 tertiaire)
 const serieTech=S.cycle==='lycee'?getSerieTechnique(S.sub):null;
 if(serieTech){
@@ -5649,7 +5654,7 @@ async function doLogout(){
 const REG_CLASSES = {
   primaire: ['CP1','CP2','CE1','CE2','CM1','CM2'],
   college: ['6ème','5ème','4ème','3ème'],
-  lycee: ['Seconde A','Seconde C','Seconde T1','Seconde T2','Seconde T3','Seconde F2','Seconde G1','Seconde G2','Seconde G3','1ère A1','1ère A2','1ère C','1ère D','1ère E','1ère F1','1ère F2','1ère F3','1ère F4','1ère F7','1ère G1','1ère G2','1ère G3','Tle A1','Tle A2','Tle C','Tle D','Tle E','Tle F1','Tle F2','Tle F3','Tle F4','Tle F7','Tle G1','Tle G2','Tle G3'],
+  lycee: ['Seconde A','Seconde B','Seconde C','Seconde T1','Seconde T2','Seconde T3','Seconde F2','Seconde G1','Seconde G2','1ère A1','1ère A2','1ère B','1ère C','1ère D','1ère E','1ère F1','1ère F2','1ère F3','1ère F4','1ère F7','1ère G1','1ère G2','Tle A1','Tle A2','Tle B','Tle C','Tle D','Tle E','Tle F1','Tle F2','Tle F3','Tle F4','Tle F7','Tle G1','Tle G2'],
   superieur: ['Licence 1','Licence 2','Licence 3','Master 1','Master 2','Doctorat','BTS 1','BTS 2','Grande École']
 };
 const REG_LEVEL_LABELS = {primaire:'Primaire',college:'Collège',lycee:'Lycée',superieur:'Supérieur'};
