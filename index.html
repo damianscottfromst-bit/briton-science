@@ -1398,7 +1398,7 @@ subs:[{id:'CP1',label:'CP1',full:'Cours Préparatoire 1ère Année'},{id:'CP2',l
 subs:[{id:'6e',label:'6ème'},{id:'5e',label:'5ème'},{id:'4e',label:'4ème'},{id:'3e',label:'3ème'}]},
 {id:'lycee',label:'Lycée',emoji:'🎓',color:'#F4A261',
 subs:[
-{id:'2C',label:'Seconde C',cat:'Général'},{id:'2A',label:'Seconde A',cat:'Général'},{id:'2B',label:'Seconde B',cat:'Général',full:'Seconde B (série économique et sociale)'},
+{id:'2C',label:'Seconde C',cat:'Général'},{id:'2A',label:'Seconde A',cat:'Général'},{id:'2AB',label:'Seconde AB',cat:'Général',full:'Seconde AB (vers la 1ère B, série économique et sociale)'},
 {id:'1C',label:'1ère C',cat:'Général'},{id:'1D',label:'1ère D',cat:'Général'},
 {id:'1A1',label:'1ère A1',cat:'Général'},{id:'1A2',label:'1ère A2',cat:'Général'},{id:'1B',label:'1ère B',cat:'Général',full:'1ère B (série économique et sociale)'},
 {id:'TC',label:'Tle C',cat:'Général'},{id:'TD',label:'Tle D',cat:'Général'},
@@ -1706,7 +1706,7 @@ const SUBJECTS_LYCEE_GENERAL=[
 ];
 function matieresLyceeGeneral(sub){
   const c=String(sub||''), seconde=/^2/.test(c), serieA=/A/.test(c), serieB=/B$/.test(c);
-  // Série B (économique et sociale) : Sciences économiques et sociales, Mathématiques, Physique-Chimie,
+  // Série B (économique et sociale : Seconde AB, 1ère B, Tle B) : Sciences économiques et sociales, Mathématiques, Physique-Chimie,
   // Philosophie (sauf en Seconde), Français, Anglais, LV2 (Espagnol ou Allemand), Histoire-Géo, EDHC — pas de SVT
   if(serieB) return SUBJECTS_LYCEE_GENERAL.filter(m=>m.id!=='svt'&&(m.id!=='philo'||!seconde));
   return SUBJECTS_LYCEE_GENERAL.filter(m=>m.id!=='ses'&&(m.id!=='philo'||!seconde)&&((m.id!=='espagnol'&&m.id!=='allemand')||serieA));
@@ -4856,7 +4856,7 @@ if(isTermC)ivoireRules+=' La série C est la série scientifique la plus exigean
 if(isTermD)ivoireRules+=' La série D est scientifique mais moins poussée que la série C : propose des sujets de difficulté MODÉRÉE, plus appliqués et concrets, moins abstraits que ceux de la série C.';
 }
 // Série B (économique et sociale) du lycée ivoirien
-if(S.cycle==='lycee'&&/B$/.test(S.sub||''))ivoireRules+=' Niveau LYCÉE, série B (économique et sociale) du système ivoirien : les matières principales sont les Sciences économiques et sociales, les Mathématiques et le Français. Adapte le cours/exercice au programme de la série B (au BAC B : Français, Histoire-Géographie, Mathématiques, Philosophie, Physique-Chimie et Sciences économiques et sociales), avec des exemples tirés de l\'économie ivoirienne (FCFA, entreprises, marchés, cacao, UEMOA, BCEAO).';
+if(S.cycle==='lycee'&&/B$/.test(S.sub||''))ivoireRules+=' Niveau LYCÉE, '+(S.sub==='2AB'?'Seconde AB, la classe de Seconde qui mène à la 1ère B et à la Tle B (série B, économique et sociale)':'série B (économique et sociale)')+' du système ivoirien : les matières principales sont les Sciences économiques et sociales, les Mathématiques et le Français. Adapte le cours/exercice au programme de la série B (au BAC B : Français, Histoire-Géographie, Mathématiques, Philosophie, Physique-Chimie et Sciences économiques et sociales), avec des exemples tirés de l\'économie ivoirienne (FCFA, entreprises, marchés, cacao, UEMOA, BCEAO).';
 // Contexte des séries techniques du lycée ivoirien (F1-F7 industriel, G1-G3 tertiaire)
 const serieTech=S.cycle==='lycee'?getSerieTechnique(S.sub):null;
 if(serieTech){
@@ -5654,7 +5654,7 @@ async function doLogout(){
 const REG_CLASSES = {
   primaire: ['CP1','CP2','CE1','CE2','CM1','CM2'],
   college: ['6ème','5ème','4ème','3ème'],
-  lycee: ['Seconde A','Seconde B','Seconde C','Seconde T1','Seconde T2','Seconde T3','Seconde F2','Seconde G1','Seconde G2','1ère A1','1ère A2','1ère B','1ère C','1ère D','1ère E','1ère F1','1ère F2','1ère F3','1ère F4','1ère F7','1ère G1','1ère G2','Tle A1','Tle A2','Tle B','Tle C','Tle D','Tle E','Tle F1','Tle F2','Tle F3','Tle F4','Tle F7','Tle G1','Tle G2'],
+  lycee: ['Seconde A','Seconde AB','Seconde C','Seconde T1','Seconde T2','Seconde T3','Seconde F2','Seconde G1','Seconde G2','1ère A1','1ère A2','1ère B','1ère C','1ère D','1ère E','1ère F1','1ère F2','1ère F3','1ère F4','1ère F7','1ère G1','1ère G2','Tle A1','Tle A2','Tle B','Tle C','Tle D','Tle E','Tle F1','Tle F2','Tle F3','Tle F4','Tle F7','Tle G1','Tle G2'],
   superieur: ['Licence 1','Licence 2','Licence 3','Master 1','Master 2','Doctorat','BTS 1','BTS 2','Grande École']
 };
 const REG_LEVEL_LABELS = {primaire:'Primaire',college:'Collège',lycee:'Lycée',superieur:'Supérieur'};
