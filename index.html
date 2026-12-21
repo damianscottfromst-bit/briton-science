@@ -498,6 +498,11 @@ body.lp-verif #page-home{visibility:hidden}
 .fiche-test{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:8px;background:rgba(255,255,255,0.08);color:#c9c9dd;font-size:10.5px;font-weight:700;vertical-align:middle;}
 .fiche-btn-test{border-color:rgba(255,255,255,0.15);background:transparent;color:#9a9ab5;font-weight:600;}
 .fiche-btn.cadeau{border-color:rgba(255,215,0,0.5);background:rgba(255,215,0,0.1);color:#FFD700;}
+.fiche-relance-barre{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;padding:8px 10px;border-radius:9px;background:rgba(255,215,0,0.06);border:1px solid rgba(255,215,0,0.22);font-size:11.5px;color:#e8dcae;}
+.fiche-relance-barre .fiche-filtre{font-size:11px;}
+.fiche-relance-note{flex-basis:100%;color:#a9a3c9;font-size:11px;line-height:1.45;}
+.fiche-relance{color:#9fe6b0;}
+.fiche-btn.wa.fait{opacity:0.75;}
 .fiche-info{margin-top:9px;padding:9px 11px;border-radius:9px;background:rgba(46,196,182,0.1);border:1px solid rgba(46,196,182,0.35);color:#8fe6de;font-size:12px;line-height:1.5;}
 .fiche-info .fiche-actions{margin-top:7px;}
 .fiche-ligne{margin:3px 0;line-height:1.5;word-break:break-word;}
@@ -3937,6 +3942,38 @@ function buildPaiementsAVerifier(){
 // Pour chaque inscrit : sa classe exacte et sa filière, ce qu'il a généré (titres, matières, dates), son activité jour par jour et ses paiements.
 const FICHE={charge:false,enCours:false,absent:false,erreur:'',liste:[],recherche:'',filtre:'tous',nb:20,ouvert:null,detail:null,detailErreur:'',offre:null,offreEnCours:null,offreErreur:'',info:null};
 const FICHE_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Relance des essais terminés (21 déc. 2026) : message prérempli + suivi « déjà relancé » (requête 27, sinon cet appareil seulement)
+const RELANCE={charge:false,enCours:false,absent:false,map:{},style:'attractif'};
+try{ const st=localStorage.getItem('bs_relance_style'); if(st==='simple'||st==='attractif') RELANCE.style=st; }catch(e){}
+function relanceLocale(){ try{ return JSON.parse(localStorage.getItem('bs_relances')||'{}')||{}; }catch(e){ return {}; } }
+function relanceInfo(id){ return RELANCE.map[id]||null; }
+function ficheARelancer(u){ return ficheStatut(u).code==='fini' && !!(u.whatsapp||u.email) && !relanceInfo(u.id); }
+async function chargerRelances(){
+  if(window.CURRENT_ROLE!=='admin'||!supa||RELANCE.enCours) return;
+  RELANCE.enCours=true;
+  const loc=relanceLocale();
+  try{
+    const {data,error}=await supa.rpc('admin_relances');
+    if(error) throw error;
+    const d=(typeof data==='string')?JSON.parse(data):data, m={};
+    (Array.isArray(d)?d:[]).forEach(x=>{ if(x&&FICHE_ID.test(String(x.id))) m[x.id]={le:x.le,nb:Number(x.nb)||1}; });
+    RELANCE.map=m; RELANCE.absent=false;
+  }catch(e){
+    RELANCE.absent=paieRpcAbsente(e); RELANCE.map=loc;
+  }
+  RELANCE.enCours=false; RELANCE.charge=true;
+  if(S.tab===3) render();
+}
+// Appelé au toucher du bouton WhatsApp / e-mail d'un essai terminé : le lien s'ouvre, puis la fiche passe en « relancé »
+function noterRelance(id, canal){
+  if(!FICHE_ID.test(String(id))) return;
+  const avant=RELANCE.map[id];
+  RELANCE.map[id]={le:new Date().toISOString(),nb:(avant&&avant.nb||0)+1};
+  try{ const loc=relanceLocale(); loc[id]=RELANCE.map[id]; localStorage.setItem('bs_relances',JSON.stringify(loc)); }catch(e){}
+  try{ supa.rpc('admin_relance_marquer',{p_user:String(id),p_canal:String(canal||'whatsapp')}).then(r=>{ if(r&&r.error&&paieRpcAbsente(r.error)&&!RELANCE.absent){ RELANCE.absent=true; if(S.tab===3) render(); } },()=>{}); }catch(e){}
+  setTimeout(()=>{ if(S.tab===3) render(); },400);
+}
+function choisirStyleRelance(st){ RELANCE.style=st; try{ localStorage.setItem('bs_relance_style',st); }catch(e){} render(); }
 function ficheSansAccent(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
 function ficheAttr(s){ return escHtml(String(s||'')).replace(/"/g,'&quot;'); }
 // Essai refusé à l'inscription : signalé par le serveur (requête 13), ou fin d'essai posée moins d'1 h après l'inscription
@@ -3971,6 +4008,8 @@ function ficheFiltre(u,f){
   if(f==='tous') return true;
   if(f==='sansclasse') return !u.classe&&u.role!=='teacher';
   if(f==='doublons') return ficheMemeNumero(u).length>0;
+  if(f==='relancer') return ficheARelancer(u);
+  if(f==='relances') return !!relanceInfo(u.id);
   const c=ficheStatut(u).code;
   return f==='fini' ? (c==='fini'||c==='attente') : c===f;
 }
@@ -4155,7 +4194,7 @@ async function lireCoursInscrit(hid){
 function ficheLienWhatsApp(u){
   const num=String(u.whatsapp||'').replace(/\D/g,''), nom=String(u.nom||'').trim();
   const c=ficheStatut(u).code;
-  const msg=(c==='essai'||c==='attente') ? messageBienvenue(u) : 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. ';
+  const msg=(c==='essai'||c==='attente') ? messageBienvenue(u) : c==='fini' ? messageRelance(u) : 'Bonjour'+(nom?' '+nom:'')+', ici Briton Science. ';
   return 'https://wa.me/'+num+'?text='+encodeURIComponent(msg);
 }
 function ficheDetail(u){
@@ -4183,8 +4222,10 @@ function carteInscrit(u){
   const st=ficheStatut(u), ouvert=FICHE.ouvert===id;
   const dec=[u.classe,u.filiere?'filière '+u.filiere:''].filter(Boolean).join(' · ');
   const gen=Number(u.generations)||0, auj=Number(u.generations_aujourdhui)||0, gardes=Number(u.gardes)||0;
-  const bienv=st.code==='essai'||st.code==='attente';
-  const mail=u.email?`<a class="fiche-btn" ${ficheAttrsMail(u.email, bienv?'Bienvenue sur Briton Science':'Briton Science', bienv?messageBienvenue(u,'email'):'Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science. ')}>${bienv&&!u.whatsapp?'✉️ Bienvenue par e-mail':'✉️ E-mail'}</a>`:'';
+  const bienv=st.code==='essai'||st.code==='attente', relance=st.code==='fini', rel=relanceInfo(id);
+  const mail=u.email?(relance
+    ?`<a class="fiche-btn" ${ficheAttrsMail(u.email, sujetRelance(u), messageRelance(u,'email'))} onclick="noterRelance('${id}','email')">${u.whatsapp?'✉️ E-mail':(rel?'✉️ Relancé ✓':'✉️ Relancer par e-mail')}</a>`
+    :`<a class="fiche-btn" ${ficheAttrsMail(u.email, bienv?'Bienvenue sur Briton Science':'Briton Science', bienv?messageBienvenue(u,'email'):'Bonjour'+(u.nom?' '+String(u.nom).trim():'')+', ici Briton Science. ')}>${bienv&&!u.whatsapp?'✉️ Bienvenue par e-mail':'✉️ E-mail'}</a>`):'';
   return `<div class="fiche-carte${ouvert?' ouverte':''}">
 <div class="fiche-haut"><b>${escHtml(String(u.nom||'Sans nom'))}${u.compte_test?' <span class="fiche-test">🧪 Compte de test</span>':''}</b><span class="fiche-statut ${st.code}">${st.txt}</span></div>
 <div class="fiche-ligne">${escHtml(statsRoleLabel(u.role,u.niveau))}${dec?' · 🎓 <b>'+escHtml(dec)+'</b>':u.role==='teacher'?'':' · <span class="fiche-gris">classe non indiquée</span>'}</div>
@@ -4192,24 +4233,34 @@ ${u.classe_vue?`<div class="fiche-ligne fiche-vue">👀 Dans ses cours : ${escHt
 ${u.matieres?`<div class="fiche-ligne">📚 ${escHtml(String(u.matieres))}</div>`:''}
 ${ficheMemeNumeroLigne(u)}${ficheSourceLigne(u)}${ficheVilleParrainLigne(u)}
 ${u.meme_telephone?`<div class="fiche-ligne fiche-alerte">📱 Même téléphone que : ${escHtml(String(u.meme_telephone))}</div>`:''}
+${rel?`<div class="fiche-ligne fiche-relance">📣 Relancé le ${paieDate(rel.le)}${rel.nb>1?' ('+rel.nb+' fois)':''}</div>`:''}
 <div class="fiche-ligne fiche-gris">Inscrit le ${paieDate(u.inscrit_le)} · ⚡ ${gen} génération${gen>1?'s':''}${auj?` (${auj} aujourd'hui)`:''} · 💾 ${gardes} gardé${gardes>1?'s':''}</div>
-<div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
+<div class="fiche-actions"><button class="fiche-btn" onclick="ouvrirFiche('${id}')">${ouvert?'▲ Fermer':'📂 Historique'}</button>${u.whatsapp?`<a class="fiche-btn wa${relance&&rel?' fait':''}" href="${ficheLienWhatsApp(u)}" target="_blank" rel="noopener"${relance?` onclick="noterRelance('${id}','whatsapp')"`:''}>${relance?(rel?'💬 Relancé ✓':'💬 Relancer'):'💬 WhatsApp'}</a>`:''}${mail}${['refuse','fini','attente'].includes(st.code)&&FICHE.offre!==id&&!(FICHE.info&&FICHE.info.id===id)?`<button class="fiche-btn cadeau" onclick="FICHE.offre='${id}';FICHE.offreErreur='';render()">🎁 Offrir 3 jours</button>`:''}</div>
 ${('compte_test' in u)?`<div class="fiche-actions" style="margin-top:6px;"><button class="fiche-btn fiche-btn-test" onclick="marquerTest('${id}',${u.compte_test?'false':'true'})"${FICHE.testEnCours===id?' disabled':''}>${FICHE.testEnCours===id?'⏳…':u.compte_test?'↩️ Ce n\'est pas un test':'🧪 Marquer comme compte de test'}</button></div>`:''}
 ${ficheBlocOffre(u)}
 ${ouvert?ficheDetail(u):''}
 </div>`;
 }
 function ficheListeHtml(){
-  const l=ficheListeFiltree();
+  let l=ficheListeFiltree();
+  if(FICHE.filtre==='relancer') l=l.slice().sort((a,b)=>(Number(b.generations)||0)-(Number(a.generations)||0));
   if(!l.length) return `<div class="paie-vide">Aucun inscrit ne correspond.</div>`;
   const reste=l.length-FICHE.nb;
   return l.slice(0,FICHE.nb).map(carteInscrit).join('')
     +(reste>0?`<button class="fiche-plus" onclick="FICHE.nb+=20;majListeInscrits()">Voir ${Math.min(20,reste)} de plus (${reste} restant${reste>1?'s':''})</button>`:'');
 }
+function ficheBarreRelance(){
+  if(!['fini','relancer','relances'].includes(FICHE.filtre)) return '';
+  const b=(st,lab)=>`<button class="fiche-filtre${RELANCE.style===st?' actif':''}" onclick="choisirStyleRelance('${st}')">${lab}</button>`;
+  return `<div class="fiche-relance-barre">📣 Message de relance : ${b('attractif','✨ Attractif')}${b('simple','📝 Simple')}`
+    +`<div class="fiche-relance-note">Touchez « Relancer » sur une fiche : WhatsApp (ou l'e-mail) s'ouvre avec le message déjà écrit à son nom, puis la fiche passe dans « Relancés ». Les plus actifs sont en premier dans « À relancer ».`
+    +(RELANCE.absent?' ⚙️ Pour garder ce suivi sur le PC et le téléphone, exécutez « requete-27-relances.sql » dans Supabase (pour l\'instant, il est gardé sur cet appareil seulement).':'')+`</div></div>`;
+}
 function majListeInscrits(){ const el=document.getElementById('fiches-liste'); if(el) el.innerHTML=ficheListeHtml(); }
 function buildFichesInscrits(){
   if(window.CURRENT_ROLE!=='admin') return '';
   if(!FICHE.charge&&!FICHE.enCours) setTimeout(chargerInscrits,0);
+  if(!RELANCE.charge&&!RELANCE.enCours) setTimeout(chargerRelances,0);
   let h=`<div class="fiche-bloc" id="fiches-inscrits"><div class="fiche-titre">👥 Fiches des inscrits${FICHE.charge&&!FICHE.absent&&!FICHE.erreur?` <span class="fiche-nb">${FICHE.liste.filter(u=>!u.compte_test).length}</span>`:''}</div>`;
   if(FICHE.absent) return h+`<div class="paie-vide" style="color:#f3d77a;">⚙️ Pour voir la classe, la filière et l'historique de chaque inscrit, exécutez « requete-12-fiches-inscrits.sql » dans Supabase (SQL Editor > New query > Run).</div></div>`;
   if(!FICHE.charge) return h+`<div class="paie-vide">⏳ Chargement…</div></div>`;
@@ -4217,7 +4268,8 @@ function buildFichesInscrits(){
   const cpt=f=>FICHE.liste.filter(u=>ficheFiltre(u,f)).length;
   const chip=(f,lab)=>`<button class="fiche-filtre${FICHE.filtre===f?' actif':''}" onclick="FICHE.filtre='${f}';FICHE.nb=20;render()">${lab}<span>${cpt(f)}</span></button>`;
   return h+`<input class="fiche-recherche" type="search" placeholder="🔎 Nom, e-mail, WhatsApp, classe, filière, matière…" value="${ficheAttr(FICHE.recherche)}" oninput="FICHE.recherche=this.value;FICHE.nb=20;majListeInscrits()">
-<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('refuse','🚫 Refusés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}${FICHE.liste.some(u=>!u.compte_test&&ficheMemeNumero(u).length)?chip('doublons','📱 Même numéro'):''}${FICHE.liste.some(u=>u.compte_test)?chip('tests','🧪 Tests'):''}</div>
+<div class="fiche-filtres">${chip('tous','Tous')}${chip('essai','🎁 En essai')}${chip('abonne','⭐ Abonnés')}${chip('refuse','🚫 Refusés')}${chip('fini','⏳ Terminés')}${chip('sansclasse','❓ Sans classe')}${FICHE.liste.some(u=>!u.compte_test&&ficheMemeNumero(u).length)?chip('doublons','📱 Même numéro'):''}${FICHE.liste.some(u=>u.compte_test)?chip('tests','🧪 Tests'):''}${chip('relancer','📣 À relancer')}${chip('relances','✅ Relancés')}</div>
+${ficheBarreRelance()}
 <div id="fiches-liste">${ficheListeHtml()}</div></div>`;
 }
 // ===== CLASSE EXACTE : demandée une fois aux inscrits d'avant la mise à jour (requête 12) =====
@@ -4719,6 +4771,68 @@ function messageBienvenue(u, canal){
     +'Tu peux aussi faire corriger un exercice de classe (photo ou PDF) dans « Corriger ». Tous tes cours restent dans « Mes cours ».\n\n'
     +'Une question ? Réponds-moi ici.';
 }
+// Message de relance d'un inscrit dont l'essai (ou la formule) est terminé, pour l'encourager à s'abonner.
+// Sans émoji (WhatsApp sur ordinateur les abîme) et sans aucun montant.
+function examenRelance(u){
+  const c=String(u.classe||u.classe_vue||'');
+  if(/CM2/i.test(c)) return 'Le CEPE se prépare dès maintenant.';
+  if(/3\s*[èe]me/i.test(c)) return 'Le BEPC se prépare dès maintenant.';
+  if(/\bTle\b|Terminale/i.test(c)) return 'Le BAC se prépare dès maintenant.';
+  if(['university','grande_ecole'].includes(u.role)||u.niveau==='superieur') return 'Tes examens se préparent dès maintenant.';
+  return 'Les devoirs et les compositions se préparent dès maintenant.';
+}
+function sujetRelance(u){
+  const fp=u.plan_fin&&(!u.essai_fin||new Date(u.plan_fin)>new Date(u.essai_fin));
+  if(u.role==='teacher') return fp?'Votre formule Briton Science est terminée':'Votre essai Briton Science est terminé';
+  return fp?'Ta formule Briton Science est terminée':'Continue tes révisions avec Briton Science';
+}
+function messageRelance(u, canal){
+  const nom=String(u.nom||'').trim(), vous=u.role==='teacher';
+  const fp=u.plan_fin&&(!u.essai_fin||new Date(u.plan_fin)>new Date(u.essai_fin));
+  const gen=Number(u.generations)||0;
+  const classe=String(u.classe||'').trim(), mat=String(u.matieres||'').split(',')[0].trim();
+  const sup=['university','grande_ecole'].includes(u.role)||u.niveau==='superieur';
+  const fin=vous
+    ?(fp?'Votre formule Briton Science est terminée. Merci pour votre confiance !':'Votre essai gratuit de 3 jours est terminé. Merci de l\'avoir testé !')
+    :(fp?'Ta formule Briton Science est terminée. Merci pour ta confiance !':'Ton essai gratuit de 3 jours est terminé. Merci de l\'avoir testé !');
+  const question=canal==='email'
+    ?(vous?'Une question ? Répondez à cet e-mail ou écrivez-moi sur WhatsApp : 07 58 40 51 78.':'Une question ? Réponds à cet e-mail ou écris-moi sur WhatsApp : 07 58 40 51 78.')
+    :(vous?'Une question ? Répondez-moi ici.':'Une question ? Réponds-moi ici, je t\'aide.');
+  const signe='Briton Science — 07 58 40 51 78'+(canal==='email'?'\nbriton-science.com':'');
+  const debut='Bonjour'+(nom?' '+nom:'')+', ici Briton Science.\n\n';
+  if(vous){
+    if(RELANCE.style==='simple') return debut+fin+'\n\n'
+      +'Les cours que vous avez déjà générés restent à vous : vous les retrouvez dans « Mes cours », même sans abonnement.\n\n'
+      +'Pour continuer à générer des cours, des exercices et des corrigés, connectez-vous sur briton-science.com et touchez « Voir mon abonnement ». Le paiement se fait avec Wave.\n\n'
+      +'Astuce : touchez « Inviter » pour partager votre lien. Vous gagnez 2 générations offertes pour chaque collègue qui s\'inscrit avec votre lien.\n\n'
+      +question+'\n'+signe;
+    return debut+fin+'\n\n'
+      +'Avec Briton Science, vous préparez en quelques secondes, selon le programme ivoirien :\n'
+      +'- vos cours et fiches de leçon, prêts à être utilisés en classe ;\n'
+      +'- des exercices et des sujets avec leurs corrigés détaillés ;\n'
+      +'- la correction de copies (photo ou PDF).\n'
+      +'Du temps gagné chaque semaine pour vous et vos élèves.\n\n'
+      +'Pour continuer, connectez-vous sur briton-science.com et touchez « Voir mon abonnement ». Le paiement se fait simplement avec Wave.\n\n'
+      +'Bonus : touchez « Inviter » et partagez votre lien. Pour chaque collègue qui s\'inscrit, vous gagnez 2 générations offertes.\n\n'
+      +'Vos cours déjà générés restent à vous dans « Mes cours ».\n\n'
+      +question+'\n'+signe;
+  }
+  if(RELANCE.style==='simple') return debut+fin+'\n\n'
+    +'Les cours que tu as déjà générés restent à toi : tu les retrouves dans « Mes cours », même sans abonnement.\n\n'
+    +'Pour continuer à générer des cours, des exercices et des corrigés de ta classe, connecte-toi sur briton-science.com et touche « Voir les formules ». Il existe maintenant des formules à la journée, à la semaine ou au mois, adaptées à ton niveau. Le paiement se fait avec Wave.\n\n'
+    +'Astuce : touche « Inviter » pour partager ton lien. Tu gagnes 2 générations offertes pour chaque ami qui s\'inscrit avec ton lien et fait son premier cours.\n\n'
+    +question+'\n'+signe;
+  const bravo=gen>0?' Tu as déjà fait '+gen+(gen>1?' cours, exercices ou corrigés':' cours, exercice ou corrigé')+(mat?' (surtout en '+mat+')':'')+' : bravo, continue sur cette lancée !':'';
+  return debut+fin+bravo+'\n\n'
+    +examenRelance(u)+' Avec Briton Science, tu as un professeur disponible 24 h/24'+(classe?(sup?', adapté à ton niveau ('+classe+')':', adapté à ta classe de '+classe):'')+' :\n'
+    +'- des cours clairs, expliqués pas à pas, selon le programme ivoirien ;\n'
+    +'- des exercices avec leurs corrigés détaillés ;\n'
+    +'- la correction de tes devoirs (photo ou PDF), avec une note sur 20.\n\n'
+    +'Pour continuer, connecte-toi sur briton-science.com et touche « Voir les formules ». Il existe même une formule pour une seule journée, idéale la veille d\'un devoir. Le paiement se fait simplement avec Wave.\n\n'
+    +'Bonus : touche « Inviter » et partage ton lien. Pour chaque ami qui s\'inscrit et fait son premier cours, tu gagnes 2 générations offertes.\n\n'
+    +'Tes cours déjà générés restent à toi dans « Mes cours ».\n\n'
+    +question+'\n'+signe;
+}
 function lienWhatsAppInscrit(u){
   const num=String(u.whatsapp||'').replace(/\D/g,'');
   return 'https://wa.me/'+num+'?text='+encodeURIComponent(messageBienvenue(u));
@@ -4730,7 +4844,7 @@ function buildStats(){
   let h=`<div style="animation:fadeUp 0.35s ease both;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
 <div class="app-label" style="margin:0;">📊 Statistiques${heure?' · mises à jour à '+heure:''}</div>
-<button onclick="ACT.charge=false;VP.charge=false;SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
+<button onclick="ACT.charge=false;VP.charge=false;SRC.charge=false;SRC.msg='';PAIE.charge=false;PAIE.erreur='';FICHE.charge=false;FICHE.erreur='';RELANCE.charge=false;FICHE.ouvert=null;FICHE.detail=null;FICHE.offre=null;FICHE.info=null;FICHE.offreErreur='';S.stats=null;S.statsError='';S.statsLoading=false;render()" style="font-size:11px;color:#FFD700;background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.35);border-radius:7px;padding:5px 12px;cursor:pointer;font-family:DM Sans,sans-serif;">🔄 Actualiser</button>
 </div>`;
   h+=buildPaiementsAVerifier();
   h+=buildSourcesBloc();
