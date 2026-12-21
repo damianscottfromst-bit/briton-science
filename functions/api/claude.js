@@ -31,7 +31,7 @@ const MAX_TOKENS_LIMIT = 12000;
 
 // Mêmes limites que l'application (générations par tranche de 24 h)
 const TRIAL_DAILY_LIMIT = 2;
-const PAID_DAILY_LIMIT = { primaire: 2, college: 3, lycee: 6, superieur: 10, teacher: 12 }; // limites par 24 h du 16 déc. 2026 (requête 24)
+const PAID_DAILY_LIMIT = { primaire: 2, college: 3, lycee: 6, superieur: 8, teacher: 12 }; // limites par 24 h (requête 28, 21 déc. 2026 : supérieur revenu à 8)
 // Niveau qui fixe la limite : étudiants (université, grande école) = supérieur ; niveau inconnu = lycée
 function niveauLimite(p) {
   if (p.role === 'university' || p.role === 'grande_ecole') return 'superieur';
