@@ -4080,7 +4080,7 @@ async function ouvrirFiche(id){
     if(FICHE.ouvert!==id) return;
     FICHE.detail=(typeof data==='string')?JSON.parse(data):(data||{});
   }catch(e){
-    if(FICHE.ouvert===id) FICHE.detailErreur=paieRpcAbsente(e)?'Exécutez « requete-12-fiches-inscrits.sql » dans Supabase.':'Erreur : '+String((e&&e.message)||e).slice(0,160);
+    if(FICHE.ouvert===id) FICHE.detailErreur=paieRpcAbsente(e)?'Exécutez « requete-25-fiche-inscrit.sql » dans Supabase. (Détail : '+String((e&&e.message)||e).slice(0,120)+')':'Erreur : '+String((e&&e.message)||e).slice(0,160);
   }
   if(FICHE.ouvert===id && S.tab===3) render();
 }
@@ -4149,7 +4149,7 @@ async function lireCoursInscrit(hid){
       +'<div class="result-content fiche-lecteur-texte">'+corps+'</div></div>';
     if(window.MathJax&&window.MathJax.typesetPromise) window.MathJax.typesetPromise([o]).catch(()=>{});
   }catch(e){
-    const b=o.querySelector('b'); if(b) b.textContent='⚠️ '+(paieRpcAbsente(e)?'Exécutez « requete-12-fiches-inscrits.sql » dans Supabase.':String((e&&e.message)||e).slice(0,160));
+    const b=o.querySelector('b'); if(b) b.textContent='⚠️ '+(paieRpcAbsente(e)?'Exécutez « requete-25-fiche-inscrit.sql » dans Supabase. (Détail : '+String((e&&e.message)||e).slice(0,120)+')':String((e&&e.message)||e).slice(0,160));
   }
 }
 function ficheLienWhatsApp(u){
